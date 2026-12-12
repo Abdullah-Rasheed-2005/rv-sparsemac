@@ -1,6 +1,6 @@
 """
 export_sparse.py - Turn the dense weight files into sparse lists
-=================================================================
+================================================================
 The dense files (fc1_weights.hex, fc2_weights.hex) contain every weight,
 zeros included. The sparse hardware wants only the nonzero weights, each
 with the input position it belongs to.
@@ -41,11 +41,11 @@ Run from the repository root (after export_int8.py). Needs only numpy:
 """
 
 import sys
+from pathlib import Path
 
 import numpy as np
 
-from pathlib import Path
-
+from hexio import load_hex, read_params, write_hex
 from paths import MEM_DIR
 
 # Optional: python3 software/export_sparse.py <folder>  (used by make_edge_model.py)
@@ -53,29 +53,6 @@ if len(sys.argv) > 1:
     MEM_DIR = Path(sys.argv[1])
 
 N_TEST = 10   # number of images for the golden values (tb_sparse_dot.v uses 10)
-
-
-def load_hex(path, bits, signed=True):
-    """Read a hex file and turn each line into an integer."""
-    vals = []
-    with open(path) as f:
-        for line in f:
-            s = line.strip()
-            if not s:
-                continue
-            v = int(s, 16)
-            if signed and v >= (1 << (bits - 1)):
-                v -= (1 << bits)   # two's complement: big values are negative
-            vals.append(v)
-    return np.array(vals, dtype=np.int64)
-
-
-def write_hex(path, values, digits):
-    """One value per line, 'digits' hex digits, two's complement."""
-    mask = (1 << (4 * digits)) - 1
-    with open(path, 'w') as f:
-        for v in values:
-            f.write(f'{int(v) & mask:0{digits}x}\n')
 
 
 def to_sparse(W):
@@ -126,12 +103,7 @@ W2 = load_hex(MEM_DIR / 'fc2_weights.hex', 8).reshape(10, 64)
 B2 = load_hex(MEM_DIR / 'fc2_bias.hex', 32)
 X = load_hex(MEM_DIR / 'test_images.hex', 8, signed=False).reshape(-1, 784)
 
-params = {}
-with open(MEM_DIR / 'params.txt') as f:
-    for line in f:
-        k, v = line.strip().split('=')
-        params[k] = v
-shift = int(params['shift'])
+shift = int(read_params(MEM_DIR / 'params.txt')['shift'])
 
 golden_logits = np.loadtxt(MEM_DIR / 'golden_logits.txt', dtype=np.int64)
 

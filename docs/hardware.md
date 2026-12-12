@@ -136,6 +136,12 @@ The real MNIST model never produces ties or saturation on the 100 golden images,
 which is why the edge network exists: without it a wrong tie rule or a missing
 saturation would pass every golden test.
 
+Every testbench ends with a `PASS:` line. A failure prints `FAILED:` and ends the
+simulation with exit code 1, so `make` and the GitHub workflow stop at the first
+failing test. `make test` runs the checks that need no PyTorch (all except the
+budget testbenches and `sim-soc-ws`);
+[hardware/README.md](../hardware/README.md) lists all testbenches.
+
 ## 5. The RISC-V system
 
 ```
@@ -188,9 +194,9 @@ Defined once in `firmware/layout.h`; the Makefile turns it into
 | `0x0001CA00` | hidden shift |
 | `0x0001CB00` | true labels |
 | `0x00020000` | test images (784 bytes each) |
-| `0x00040000` | the test images in normal pixel order, read by the accelerator (`SMAC.RUNM`) |
 | `0x00034000` / `0x00034800` / `0x00037000` | fc1 by column (CSC): pointers (uint16), rows, weights |
 | `0x00039800` / `0x00039900` / `0x00039C00` | fc2 by column (CSC): pointers (uint16), rows, weights |
+| `0x00040000` | the test images in normal pixel order, read by the accelerator (`SMAC.RUNM`) |
 | `0x10000000` | console (write a byte = print it) |
 | `0x10000010` | result port (the firmware reports logits and predictions) |
 | `0x10000020` | exit (write the exit code) |
@@ -287,7 +293,8 @@ budget      0 = no limit. Otherwise layer 1 may spend at most 'budget' cycles on
             (the front end needs 3 cycles per column, see 3.2).
             A column is started only if it still fits.
             The first column that does not fit ends layer 1; the remaining inputs are dropped.
-const_time  1 = 'done' comes exactly budget + PAD cycles after 'start' (PAD = 800).
+const_time  1 = 'done' comes exactly budget + PAD + 1 cycles after 'start' (PAD = 800),
+            for example 1,801 cycles for a budget of 1,000.
 ```
 
 The check sits in the front end, in the cycle where the two column pointers have
@@ -315,7 +322,7 @@ For the 80 % pruned network and a budget of 1,700 MACs: about 81 % accuracy
 without the order, about 95.7 % with the order, about 96.7 % with the order and
 the fine-tuning (10,000 test images, `budget_experiment.py`; unlimited: about 97.0 %).
 
-### 6.3b Which model, which budget
+### 6.4 Which model, which budget
 
 Pruning and the budget do different jobs: pruning lowers the average cost, the
 budget bounds the worst case. `software/budget_pareto.py` combines them
@@ -329,13 +336,13 @@ model: pruning more (93.1 % at 1,700 cycles) and keeping a fixed subset of
 pixels (79.7 %), against 96.7 % with the budget; three random seeds differ by
 about 0.1 point at most.
 
-### 6.4 Verification
+### 6.5 Verification
 
 | Test | What it proves |
 |---|---|
 | `make sim-zs-budget` | budget off: unchanged results. Budget on: 100 images bit-exact against golden values computed by `budget_lib.py`, every run below budget + 800 cycles, stress images (all zero, all 255, single pixels, random densities) against a reference model. Constant time: every image takes exactly the same number of cycles |
 | `make sim-pcpi` | `SMAC.CFG` handshake, two different images take the same `SMAC.CYC` in constant time, and results are back to normal after `SMAC.CFG 0` |
-| `make sim-soc-budget` | PicoRV32 sets the budget with `SMAC.CFG`; three passes over 100 images (no budget, budget, constant time) match the golden values |
+| `make sim-soc-budget` | PicoRV32 sets the budget with `SMAC.CFG`; five passes (no budget, budget and constant time with `SMAC.LDW`; budget and constant time with `SMAC.RUNM`) match the golden values |
 | `make sim-gate` | the same test as `sim-zs-budget` on the **netlist after synthesis** for the ECP5 (LUTs, flip-flops, block RAMs), with 5 golden images, 9 stress images and 7 constant-time runs: same logits, same cycle counts |
 
 **Gate-level simulation.** `make sim-gate` synthesizes the accelerator with the
@@ -351,10 +358,7 @@ is a model written for this test. A wrong model would give wrong logits, since
 all weights are read through it. There are no gate delays: this checks the
 logic, timing is checked by `make synth-timing`.
 
-The cycle-accurate behaviour was also modelled register by register in Python
-before the Verilog was written; the simulation reproduced that model's numbers.
-
-### 6.5 Limits
+### 6.6 Limits
 
 - With `SMAC.LDW` the bound covers only the accelerator, and the images must
   already be stored in the fixed order. With `SMAC.RUNM` (section 5.5) the image
@@ -364,7 +368,12 @@ before the Verilog was written; the simulation reproduced that model's numbers.
 - `out_valid` pulses still come at a data-dependent time in constant-time mode;
   only `done` (and therefore the end of `SMAC.RUN`) is constant. Power and
   electromagnetic side channels are not addressed.
-- `PAD = 800` is a safe value for this network size, not a tight one.
+- `PAD = 800` is a safe value for this network size, not a tight one. If a
+  larger network ever needed more than `PAD` cycles after layer 1, `done` would
+  come late and the run time would depend on the image again. This is not
+  silent: `SMAC.CYC` would then be above budget + PAD + 1 (after `SMAC.RUN`;
+  after `SMAC.RUNM` it also includes the fixed loader time), and the simulation
+  prints an error (a check at the end of `sparse_mlp_zs.v`).
 - The model and budget were chosen by looking at test-set accuracy of several
   configurations, which is slightly optimistic. The combined experiment used one
   random seed per sparsity and twice as many fine-tuning epochs as the plain models.

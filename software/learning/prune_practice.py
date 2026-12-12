@@ -1,8 +1,12 @@
-# ============================================================
-# prune_practice.py - Learning exercise: pruning
-# Sets small weights to zero and measures the sparsity.
-# IMPORTANT: Pruning should run BEFORE quantization.
-# ============================================================
+"""
+prune_practice.py - Learning exercise: pruning
+==============================================
+Sets small weights to zero and measures the sparsity, on a short list of
+numbers that can be checked by hand. Pruning runs BEFORE quantization.
+The real version is software/finetune_pruned.py.
+
+Run: python3 software/learning/prune_practice.py (no packages needed)
+"""
 
 def prune_weights(weights, threshold):
     """

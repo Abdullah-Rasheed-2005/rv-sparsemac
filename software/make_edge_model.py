@@ -1,6 +1,6 @@
 """
 make_edge_model.py - A small artificial network built to break the hardware
-==========================================================================
+===========================================================================
 The real MNIST model is "too nice" for testing: its logits never tie, and no
 hidden value ever reaches the saturation limit 127 on the test images. A
 design that gets those two wrong would still pass every golden test.

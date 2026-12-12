@@ -1,6 +1,9 @@
 # Results
 
-All numbers were measured on the 10,000 MNIST test images unless noted.
+All numbers were measured on the 10,000 MNIST test images unless noted. The
+sections up to "Full inference" were written by hand from the script outputs;
+the section "Hardware and RISC-V results" at the end is written by
+`make report` from the simulation logs.
 
 ## Weight statistics (baseline model)
 
@@ -46,7 +49,8 @@ Lesson: fc2 is small and sensitive. Keep it dense and prune fc1.
 
 Note: the 70% model scores higher than the 96.82% baseline. Part of this comes
 from the extra 5 epochs of training, not from pruning. A fair comparison would
-also fine-tune the baseline for 5 epochs. This is on the to-do list.
+also fine-tune the baseline for 5 epochs; that run has not been done
+(docs/roadmap.md).
 
 ## Integer-only pipeline (80% pruned model)
 
@@ -70,12 +74,12 @@ also fine-tune the baseline for 5 epochs. This is on the to-do list.
 | Skip zero inputs | 9,347 | 5.4x |
 | Skip both | 2,077 | 24.5x |
 
-These are operation counts, not cycle counts. Hardware speedup will be
-measured in simulation, see the sections below.
+These are operation counts, not cycle counts. The measured cycles are in the
+sections below.
 
 ## Sparse dot-product engine (simulation)
 
-`hardware/rtl/sparse_dot.v` skips zero weights (zero inputs are not skipped yet).
+`hardware/rtl/sparse_dot.v` skips zero weights; it does not skip zero inputs.
 Measured with `make sim-sparse` on the first 10 test images, one MAC per cycle:
 
 | Layer | Cycles per image | Dense (no skipping, calculated) |
@@ -87,7 +91,7 @@ Measured with `make sim-sparse` on the first 10 test images, one MAC per cycle:
 About 4.7x fewer cycles from skipping zero weights. The dense column is
 calculated as (inputs + 3) cycles per neuron for the same engine, not simulated.
 These numbers cover only the dot-product engine. Bias, ReLU, shift, memory
-loading and the control FSM are not included yet.
+loading and the control FSM are not included here; the next section has them.
 
 One fc1 neuron has no nonzero weights left after pruning (count = 0).
 
@@ -102,7 +106,8 @@ Measured with `make sim-mlp` on the first 100 test images:
 - 11,030 cycles per image (start to done), about 148 cycles more than the
   dot-product engine alone (10,882), so the control FSM overhead is small.
 
-Zero pixels and zero hidden values are not skipped yet, only zero weights.
+This design skips only zero weights. `sparse_mlp_zs.v` also skips zero pixels
+and zero hidden values; its numbers are in the next section.
 
 ## Hardware and RISC-V results (simulation)
 

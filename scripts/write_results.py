@@ -19,7 +19,7 @@ LOGS = ROOT / 'build' / 'logs'
 MARK = '## Hardware and RISC-V results (simulation)'
 
 
-# --------------------------------------------------------------- results mode
+# --------------------------------------------------------------- reading the logs
 def read_log(name):
     f = LOGS / name
     if not f.exists():

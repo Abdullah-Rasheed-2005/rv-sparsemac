@@ -21,11 +21,13 @@
 //   4. 'done' is high for one cycle at the end, and 'pred' holds the answer.
 //
 // Memories: the weights, pointers and biases are ROMs that are filled from
-// the hex files in hardware/mem/ when the simulation starts ($readmemh).
-// They are simulation memories for now. Mapping them to FPGA block RAM is a
-// later step. The files must come from software/export_sparse.py.
+// the hex files in hardware/mem/ when the simulation starts ($readmemh). The
+// files come from software/export_sparse.py. This design is the simulation
+// reference for the weight-skipping-only case; only sparse_mlp_zs.v is
+// prepared for FPGA block RAM.
 //
-// Zero pixels and zero hidden values are NOT skipped yet. Only zero weights.
+// Only zero WEIGHTS are skipped. sparse_mlp_zs.v also skips zero pixels and
+// zero hidden values.
 module sparse_mlp #(
     parameter DEPTH    = 16384,   // entries in each nonzero list (power of two)
     parameter FC1_PTR  = "hardware/mem/fc1_nz_ptr.hex",

@@ -1,13 +1,19 @@
 // tb_sparse_mlp.v - Testbench for sparse_mlp.v (the whole network)
 //
-// Runs all 100 golden test images through the sparse accelerator and checks
+// Runs all 100 golden test images through the accelerator and checks
 //   - every one of the 1000 logits against golden_logits (bit for bit),
 //   - the predicted digit against golden_pred,
 //   - the 64 hidden values of the first 10 images against golden_hidden.
 // It also adds up the clock cycles from start to done.
 //
-// Needs the files written by software/export_sparse.py (`make export-sparse`).
-// Run from the repository root with `make sim-mlp`.
+// Two uses, chosen by a macro:
+//   make sim-mlp     the sparse weight lists of hardware/mem/ (zero weights skipped)
+//   make sim-dense   -DDENSE_REF: the lists in build/dense_mem/ hold EVERY weight,
+//                    zeros included (software/export_dense_lists.py). The same
+//                    engine then skips nothing, so the cycle count is a measured
+//                    dense baseline built from the same hardware.
+//
+// Run from the repository root. A failure ends the simulation with exit code 1.
 `timescale 1ns/1ps
 module tb_sparse_mlp;
     localparam NIMG = 100;
@@ -23,7 +29,19 @@ module tb_sparse_mlp;
     wire signed [31:0] out_val;
     wire [3:0]  pred;
 
+`ifdef DENSE_REF
+    sparse_mlp #(
+        .DEPTH(65536),
+        .FC1_PTR("build/dense_mem/fc1_nz_ptr.hex"),
+        .FC1_IDX("build/dense_mem/fc1_nz_idx.hex"),
+        .FC1_VAL("build/dense_mem/fc1_nz_val.hex"),
+        .FC2_PTR("build/dense_mem/fc2_nz_ptr.hex"),
+        .FC2_IDX("build/dense_mem/fc2_nz_idx.hex"),
+        .FC2_VAL("build/dense_mem/fc2_nz_val.hex")
+    ) dut (
+`else
     sparse_mlp dut (
+`endif
         .clk(clk), .rst(rst), .start(start),
         .img_we(img_we), .img_waddr(img_waddr), .img_wdata(img_wdata),
         .busy(busy), .done(done),
@@ -115,14 +133,27 @@ module tb_sparse_mlp;
             end
         end
 
+`ifdef DENSE_REF
+        $display("dense reference: every one of the %0d weights is processed", 784*64 + 64*10);
         $display("cycles per image (start to done): %0d", tot_cyc / NIMG);
+        $display("(for comparison, inputs+5 cycles per neuron = %0d)", (784+5)*64 + (64+5)*10);
+`else
+        $display("cycles per image (start to done): %0d", tot_cyc / NIMG);
+`endif
         $display("accuracy on these %0d images: %0d%%", NIMG, correct * 100 / NIMG);
-        if (errors == 0 && hid_errors == 0 && pred_errors == 0)
+        if (errors == 0 && hid_errors == 0 && pred_errors == 0) begin
+`ifdef DENSE_REF
+            $display("PASS: dense reference matched golden logits and predictions (%0d images, %0d logits)",
+                     NIMG, NIMG*10);
+`else
             $display("PASS: sparse_mlp matched golden logits and predictions (%0d images, %0d logits)",
                      NIMG, NIMG*10);
-        else
+`endif
+        end else begin
             $display("FAILED: %0d logit errors, %0d hidden errors, %0d prediction errors",
                      errors, hid_errors, pred_errors);
+            $fatal(1, "tb_sparse_mlp failed");
+        end
         $finish;
     end
 
@@ -130,6 +161,6 @@ module tb_sparse_mlp;
     initial begin
         #900000000;
         $display("FAILED: simulation timeout");
-        $finish;
+        $fatal(1, "tb_sparse_mlp timed out");
     end
 endmodule

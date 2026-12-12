@@ -29,7 +29,7 @@ class  = index of the largest acc2
 | accumulator | signed 32-bit | worst case needs 26 bits |
 
 `SHIFT` is chosen once by looking at the largest hidden value (calibration).
-For the 80% pruned model it is 13. A right shift replaces a division, which is
+For the 80% pruned model in `hardware/mem/` it is 13. A right shift replaces a division, which is
 cheap in hardware.
 
 Because the activations are **unsigned** and the weights are **signed**, the
@@ -40,7 +40,7 @@ activation to make it a positive signed number.
 
 | Source of zeros | Share | Known when |
 |---|---|---|
-| fc1 weights (after pruning) | 80% | before running (offline) |
+| fc1 weights (after pruning) | 80% or 90% | before running (offline) |
 | input pixels | ~81% | per image (at run time) |
 | hidden values after ReLU | ~42% | per image (at run time) |
 
@@ -50,13 +50,13 @@ with their positions. Activation zeros must be detected while running.
 ## 4. Hardware
 
 ```
-+--------------------+   custom instruction   +-------------------------+
-|   PicoRV32 core    | ---------------------> |  Sparse MAC accelerator |
-|  (RV32I, PCPI port)| <--------------------- |  (PCPI co-processor)    |
-+--------------------+       result           +-------------------------+
-                                                 |  MAC unit (mac.v)
-                                                 |  sparse dot-product engine
-                                                 |  weight memory (hex files)
++----------------------+  custom instructions  +------------------------------+
+|   PicoRV32 core      | --------------------> |  sparsemac_pcpi.v            |
+| (RV32I + MUL, PCPI)  | <-------------------- |    instruction decode        |
++----------------------+        result         |    image loader (bus master) |
+           |                                   |    sparse_mlp_zs.v           |
+           |   memory bus (CPU has priority)   |      weights in ROM (.hex)   |
+           +-------------- RAM ----------------+------------------------------+
 ```
 
 The core is [PicoRV32](https://github.com/YosysHQ/picorv32). It has a
@@ -65,20 +65,25 @@ know, it sends it out on the PCPI signals (`pcpi_valid`, `pcpi_insn`,
 `pcpi_rs1`, `pcpi_rs2`). The accelerator answers with `pcpi_wr`, `pcpi_rd`,
 `pcpi_wait` and `pcpi_ready`.
 
-The core talks to the accelerator through custom instructions: `SMAC.LDW`
-(load image words), `SMAC.RUN` (start and wait), `SMAC.LOGIT` (read one logit)
+The core talks to the accelerator through six custom instructions: `SMAC.LDW`
+(load image words), `SMAC.RUN` (start and wait), `SMAC.LOGIT` (read one logit),
 `SMAC.CYC` (read the accelerator's cycle count), `SMAC.CFG` (bound the run
 time: a hard cycle budget and a constant-time mode) and `SMAC.RUNM` (the
-accelerator fetches the image from memory itself and runs). Details are in
+accelerator fetches the image from memory itself and runs). For `SMAC.RUNM`
+the accelerator reads RAM as a second bus master. Details are in
 [hardware.md](hardware.md).
 
 Status: everything in this section is built and simulated (RTL simulation with
-PicoRV32). There is no FPGA synthesis yet.
+PicoRV32). The co-processor (`sparsemac_pcpi.v` with the accelerator) is
+synthesized for a Lattice ECP5 ([synthesis.md](synthesis.md)), and the
+accelerator alone is checked again as a gate-level netlist (`make sim-gate`).
+It has not run on an FPGA board yet.
 
 ## 5. Verification method
 
 1. Python runs the integer network and writes `golden_logits.txt`.
 2. `verify_export.py` re-reads the hex files and checks they reproduce the
    golden values exactly.
-3. The Verilog testbench loads the same hex files with `$readmemh` and must
-   produce the same values.
+3. The Verilog testbenches load the same hex files with `$readmemh` and must
+   produce the same values, bit for bit. [hardware/README.md](../hardware/README.md)
+   lists every test.

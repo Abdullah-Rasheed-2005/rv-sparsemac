@@ -1,38 +1,53 @@
+# rv-sparsemac - every step of the project as a make target.
+# Run all commands from the repository root. `make help` lists the targets.
 SHELL := /bin/bash
-# Run every command from the repository root.
 PY ?= venv/bin/python
 
-.PHONY: help venv train evaluate inspect sweep-both sweep-fc1 finetune export verify export-sparse sim-mac sim-sparse sim-mlp sim-zs sim-zs-edge sim-zs-budget sim-soc-budget sim-zs-fashion sim-soc-fashion synth synth-timing sim-gate fw sim-soc sim-soc-ws sim-pcpi sim-dense report clean
+.PHONY: help venv train evaluate inspect sweep-both sweep-fc1 finetune export verify export-sparse \
+        sim-mac sim-sparse sim-mlp sim-dense sim-zs sim-zs-edge sim-zs-budget sim-zs-fashion \
+        fw sim-pcpi sim-soc sim-soc-ws sim-soc-budget sim-soc-fashion \
+        synth synth-timing sim-gate test report clean
 
 help:
-	@echo "Targets:"
-	@echo "  venv        create the Python environment and install packages"
-	@echo "  train       train the float32 baseline model"
-	@echo "  evaluate    measure the baseline accuracy"
-	@echo "  inspect     print weight ranges and near-zero statistics"
-	@echo "  sweep-both  prune both layers, quantize, measure accuracy"
-	@echo "  sweep-fc1   prune only fc1, quantize, measure accuracy"
-	@echo "  finetune    prune fc1 and fine-tune (70/80/90 percent)"
-	@echo "  export      integer inference + write hex files for Verilog"
-	@echo "  verify      check the hex files against the golden vectors"
-	@echo "  export-sparse  write the sparse (index, value) lists + golden dot products"
-	@echo "  sim-mac     simulate the MAC unit testbench (needs iverilog)"
-	@echo "  sim-sparse  simulate the sparse dot-product engine (needs iverilog)"
-	@echo "  sim-mlp     simulate the whole network, all 100 golden images (needs iverilog)"
-	@echo "  sim-zs      same, but also skipping zero pixels / hidden values + stress tests"
-	@echo "  sim-zs-edge sim-zs on an artificial network with ties, saturation, empty columns"
-	@echo "  sim-zs-budget  bounded run time: hard layer-1 cycle budget and constant time (budget-aware model)"
-	@echo "  sim-soc-budget PicoRV32 + accelerator with the budget set by SMAC.CFG (budget-aware model)"
-	@echo "  sim-zs-fashion / sim-soc-fashion  the same two with the Fashion-MNIST model (same hardware)"
-	@echo "  synth       synthesize for a Lattice ECP5 FPGA and write docs/synthesis.md (needs yosys)"
-	@echo "  sim-gate    gate-level simulation: the synthesized ECP5 netlist runs tb_zs_budget (slow: a few minutes)"
-	@echo "  synth-timing  place and route for the clock frequency (needs nextpnr-ecp5), then update docs/synthesis.md"
-	@echo "  sim-dense   same engine as sim-mlp but fed every weight (measured dense baseline)"
-	@echo "  fw          compile the RISC-V firmware (needs gcc-riscv64-unknown-elf)"
-	@echo "  report      run all hardware/RISC-V simulations and write the numbers into docs/results.md"
-	@echo "  sim-pcpi    test the PCPI wrapper alone (handshake, foreign instructions, results)"
-	@echo "  sim-soc     PicoRV32 + accelerator: run the firmware on all 100 images"
-	@echo "  sim-soc-ws  same with the weight-skipping-only accelerator (for comparison)"
+	@echo "Software (Python, needs the venv: make venv)"
+	@echo "  venv            create the Python environment and install the packages"
+	@echo "  train           train the float32 baseline model"
+	@echo "  evaluate        measure the baseline accuracy"
+	@echo "  inspect         print weight ranges and near-zero statistics"
+	@echo "  sweep-both      prune both layers, quantize, measure accuracy"
+	@echo "  sweep-fc1       prune only fc1, quantize, measure accuracy"
+	@echo "  finetune        prune fc1 and fine-tune (70/80/90 percent)"
+	@echo "  export          integer inference + hex files for Verilog (hardware/mem/)"
+	@echo "  verify          check the hex files against the golden vectors"
+	@echo "  export-sparse   write the sparse (CSR and CSC) weight lists + golden values"
+	@echo ""
+	@echo "Accelerator simulations (needs iverilog; [torch] = also needs PyTorch and the MNIST download)"
+	@echo "  sim-mac         the MAC unit"
+	@echo "  sim-sparse      the sparse dot-product engine"
+	@echo "  sim-mlp         whole network, skips zero weights (100 golden images)"
+	@echo "  sim-dense       the same engine fed every weight (measured dense baseline)"
+	@echo "  sim-zs          whole network, skips zero weights and zero activations + stress tests"
+	@echo "  sim-zs-edge     sim-zs on an artificial network with ties, saturation, empty columns"
+	@echo "  sim-zs-budget   hard layer-1 cycle budget and constant time (budget-aware model) [torch]"
+	@echo "  sim-zs-fashion  the same with the Fashion-MNIST model (same hardware) [torch]"
+	@echo ""
+	@echo "RISC-V system (needs gcc-riscv64-unknown-elf and the PicoRV32 submodule)"
+	@echo "  fw              compile the firmware"
+	@echo "  sim-pcpi        the custom-instruction wrapper alone (handshake, foreign instructions, results)"
+	@echo "  sim-soc         PicoRV32 + accelerator run the firmware on 100 images"
+	@echo "  sim-soc-ws      the same with the weight-skipping-only accelerator (for comparison)"
+	@echo "  sim-soc-budget  PicoRV32 sets the budget with SMAC.CFG (budget-aware model) [torch]"
+	@echo "  sim-soc-fashion the same with the Fashion-MNIST model [torch]"
+	@echo ""
+	@echo "FPGA (needs yosys; synth-timing also needs nextpnr-ecp5)"
+	@echo "  synth           cell counts for a Lattice ECP5, written to docs/synthesis.md"
+	@echo "  synth-timing    place and route for the clock frequency, then update docs/synthesis.md"
+	@echo "  sim-gate        the synthesized netlist runs the budget testbench (a few minutes) [torch]"
+	@echo ""
+	@echo "Collections"
+	@echo "  test            the checks that need no PyTorch, about 10 minutes (the same as the CI run)"
+	@echo "  report          run every simulation and write the numbers into docs/results.md"
+	@echo "  clean           delete build/"
 
 venv:
 	python3 -m venv venv
@@ -79,6 +94,13 @@ sim-mlp:
 	mkdir -p build
 	iverilog -o build/sim_mlp hardware/tb/tb_sparse_mlp.v hardware/rtl/sparse_mlp.v hardware/rtl/sparse_dot.v hardware/rtl/mac.v
 	vvp build/sim_mlp
+
+# The same engine and testbench fed every weight, zeros included: a measured dense baseline.
+sim-dense:
+	$(PY) software/export_dense_lists.py
+	mkdir -p build
+	iverilog -DDENSE_REF -o build/sim_dense hardware/tb/tb_sparse_mlp.v hardware/rtl/sparse_mlp.v hardware/rtl/sparse_dot.v hardware/rtl/mac.v
+	vvp build/sim_dense
 
 sim-zs:
 	mkdir -p build
@@ -166,8 +188,9 @@ sim-soc-fashion: fw build/layout.vh
 	iverilog -g2005 -Ibuild -DBUDGET_RUN -DMEMDIR='"build/fashion_mem"' -o build/sim_soc_fashion $(SOC_SRC)
 	vvp build/sim_soc_fashion
 
-# Runs every simulation, keeps the logs, then writes docs/results.md from the logs (takes several minutes).
-# 'set -o pipefail' makes a failing simulation stop the report.
+# Runs every simulation, keeps the logs, then writes docs/results.md from the logs (about an hour).
+# 'set -o pipefail' makes a failing simulation stop the report. The scripts in scripts/ need only the
+# Python standard library, so they run with the system python3.
 report:
 	mkdir -p build/logs
 	set -o pipefail; $(MAKE) --no-print-directory sim-mlp      2>&1 | tee build/logs/sim-mlp.log
@@ -181,7 +204,20 @@ report:
 	set -o pipefail; $(MAKE) --no-print-directory sim-soc-budget 2>&1 | tee build/logs/sim-soc-budget.log
 	set -o pipefail; $(MAKE) --no-print-directory sim-zs-fashion  2>&1 | tee build/logs/sim-zs-fashion.log
 	set -o pipefail; $(MAKE) --no-print-directory sim-soc-fashion 2>&1 | tee build/logs/sim-soc-fashion.log
-	$(PY) scripts/write_results.py
+	python3 scripts/write_results.py
+
+# The checks that need neither PyTorch nor the MNIST download: numpy, iverilog and
+# the RISC-V compiler are enough. The GitHub workflow (.github/workflows/ci.yml) runs this.
+test:
+	$(MAKE) --no-print-directory verify
+	$(MAKE) --no-print-directory sim-mac
+	$(MAKE) --no-print-directory sim-sparse
+	$(MAKE) --no-print-directory sim-mlp
+	$(MAKE) --no-print-directory sim-dense
+	$(MAKE) --no-print-directory sim-zs
+	$(MAKE) --no-print-directory sim-zs-edge
+	$(MAKE) --no-print-directory sim-pcpi
+	$(MAKE) --no-print-directory sim-soc
 
 clean:
 	rm -rf build
@@ -223,9 +259,3 @@ sim-gate:
 	sed '/^module DP16KD(/,/^endmodule/d' $(YOSYS_DAT)/ecp5/cells_sim.v > build/gate/cells_sim_nobram.v
 	iverilog -DGATE -DNIMG=$(GATE_NIMG) -I $(YOSYS_DAT)/ecp5 -o build/gate/sim_gate hardware/tb/tb_zs_budget.v build/gate/zs_gate.v build/gate/cells_sim_nobram.v hardware/synth/dp16kd_sim.v
 	vvp -n build/gate/sim_gate
-
-sim-dense:
-	$(PY) software/export_dense_lists.py
-	mkdir -p build
-	iverilog -o build/sim_dense hardware/tb/tb_dense_mlp.v hardware/rtl/sparse_mlp.v hardware/rtl/sparse_dot.v hardware/rtl/mac.v
-	vvp build/sim_dense

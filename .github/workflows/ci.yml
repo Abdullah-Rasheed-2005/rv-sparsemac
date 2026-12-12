@@ -1,0 +1,29 @@
+# Runs the checks that need no PyTorch on every push and pull request:
+# the hex-file check, the accelerator testbenches (the budget ones need PyTorch
+# and the MNIST download, so they are not run here), the RISC-V system
+# simulation and the ECP5 synthesis. A testbench that fails exits with code 1, so the run fails.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog yosys gcc-riscv64-unknown-elf python3-numpy
+
+      - name: Simulations (make test)
+        run: make test PY=python3
+
+      - name: Synthesis for the ECP5 (make synth)
+        run: make synth

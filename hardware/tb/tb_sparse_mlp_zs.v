@@ -17,7 +17,8 @@
 //   The images follow each other without a reset, so a leftover from the
 //   previous image (for example a stale nonzero list) would show up as an error.
 //
-// Run from the repository root with `make sim-zs`. Needs `make export-sparse` first.
+// Run from the repository root with `make sim-zs`. A failure ends the simulation
+// with exit code 1.
 //
 // `make sim-zs-edge` runs the same testbench on an artificial network
 // (software/make_edge_model.py) with saturating hidden values, a fully pruned
@@ -314,9 +315,11 @@ module tb_sparse_mlp_zs;
         if (errors == 0 && hid_errors == 0 && pred_errors == 0 && stress_err == 0)
             $display("PASS: sparse_mlp_zs matched golden logits and the reference model (%0d + %0d images)",
                      NIMG, stress_n);
-        else
+        else begin
             $display("FAILED: %0d logit errors, %0d hidden errors, %0d prediction errors, %0d stress errors",
                      errors, hid_errors, pred_errors, stress_err);
+            $fatal(1, "tb_sparse_mlp_zs failed");
+        end
         $finish;
     end
 
@@ -324,6 +327,6 @@ module tb_sparse_mlp_zs;
     initial begin
         #3000000000;
         $display("FAILED: simulation timeout");
-        $finish;
+        $fatal(1, "tb_sparse_mlp_zs timed out");
     end
 endmodule

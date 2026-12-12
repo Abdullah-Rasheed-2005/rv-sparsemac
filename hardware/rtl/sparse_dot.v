@@ -12,8 +12,8 @@
 // A pruned neuron with 150 nonzero weights therefore needs 150 cycles
 // instead of 784. (software/export_sparse.py writes these lists.)
 //
-// This module does NOT add the bias, ReLU or shift. The control FSM that
-// comes later does that. It only returns the raw sum in 'result'.
+// This module does NOT add the bias, ReLU or shift; the control FSM in
+// sparse_mlp.v does that. It only returns the raw sum in 'result'.
 //
 // Memories are outside this module and are SYNCHRONOUS (the data appears
 // one clock edge after the address), like FPGA block RAM:

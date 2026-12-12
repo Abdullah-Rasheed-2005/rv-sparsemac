@@ -26,6 +26,7 @@ import torch.nn as nn
 from torchvision import datasets
 
 import budget_lib as L
+from budget_experiment_lib import to_int
 from model import SimpleNN
 from paths import DATA_DIR, ROOT, pruned_model_path
 
@@ -46,24 +47,6 @@ Xte = test.data.view(-1, 784).numpy().astype(np.int64)
 Yte = test.targets.numpy()
 
 
-def to_int(state):
-    """Float weights -> the integer network, exactly as software/export_int8.py does it."""
-    def quantize(w):
-        s = w.abs().max().item() / 127
-        return torch.clamp(torch.round(w / s), -127, 127).long().numpy().astype(np.int64), s
-
-    q1, s1 = quantize(state['fc1.weight'])
-    q2, s2 = quantize(state['fc2.weight'])
-    sx = 1.0 / 255.0
-    b1 = torch.round(state['fc1.bias'] / (sx * s1)).long().numpy().astype(np.int64)
-    max_act = int(np.maximum(Xtr[:10000] @ q1.T + b1, 0).max())      # calibration on training images
-    shift = 0
-    while (max_act >> shift) > 127:
-        shift += 1
-    b2 = torch.round(state['fc2.bias'] / (sx * s1 * (2 ** shift) * s2)).long().numpy().astype(np.int64)
-    return q1, b1, q2, b2, shift
-
-
 def table_row(name, net, order_fn):
     """One line: accuracy at every budget. order_fn(X) returns the order for these images."""
     cells = ''.join(f'{L.accuracy_at(Xte, Yte, net, order_fn(Xte), b)[0]:8.2f}' for b in BUDGETS)
@@ -76,7 +59,7 @@ def header():
 
 # ============================================================ the model of today
 state0 = torch.load(pruned_model_path(SPARSITY))
-net0 = to_int(state0)
+net0 = to_int(state0, Xtr[:10000])     # calibration on training images
 W1 = net0[0]
 cost = L.column_cost(W1)
 NOCAP = 10 ** 9
@@ -148,7 +131,7 @@ for epoch in range(EPOCHS):
     print(f'  epoch {epoch + 1}/{EPOCHS}  loss {total / (Xf.size(0) / 128):.4f}')
 
 state1 = {k: v.detach().clone() for k, v in model.state_dict().items()}
-net1 = to_int(state1)
+net1 = to_int(state1, Xtr[:10000])
 full1, _ = L.accuracy_at(Xte, Yte, net1, order, NOCAP)
 print(f'\n  accuracy without a budget: before {full_acc:.2f}%, after {full1:.2f}%')
 print(f'  nonzero fc1 weights      : before {int((W1 != 0).sum())}, after {int((net1[0] != 0).sum())}')

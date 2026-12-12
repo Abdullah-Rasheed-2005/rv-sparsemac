@@ -1,7 +1,8 @@
 // tb_mac.v - Testbench for mac.v
 //
-// Checks the MAC unit against a simple software model that is
-// written inside this file (the "expected" variable).
+// Checks the MAC unit against a simple model written inside this file (the
+// variable "expected"). Run from the repository root with `make sim-mac`.
+// A failure ends the simulation with exit code 1.
 `timescale 1ns/1ps
 module tb_mac;
     reg clk = 0, rst = 1, clear = 0, en = 0;
@@ -57,7 +58,10 @@ module tb_mac;
         for (i = 0; i < 1000; i = i + 1) do_mac($random, $random);
 
         if (errors == 0) $display("PASS: all MAC tests passed (acc=%0d)", acc);
-        else             $display("FAILED: %0d errors", errors);
+        else begin
+            $display("FAILED: %0d errors", errors);
+            $fatal(1, "tb_mac failed");
+        end
         $finish;
     end
 endmodule

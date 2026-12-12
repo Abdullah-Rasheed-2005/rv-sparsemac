@@ -16,7 +16,8 @@
 // Part 4: const_time = 1. Every image (also all-zero and all-255) must finish
 //         after exactly the same number of cycles, with the same results.
 //
-// Run from the repository root with `make sim-zs-budget`.
+// Run from the repository root with `make sim-zs-budget`. A failure ends the
+// simulation with exit code 1.
 // `make sim-gate` runs the same test on the synthesized netlist (-DGATE), with
 // fewer images (-DNIMG=5) and 4 instead of 16 random stress images, because a
 // gate-level simulation is much slower.
@@ -333,9 +334,11 @@ module tb_zs_budget;
 
         if (errors == 0 && stress_err == 0 && time_err == 0 && ct_err == 0)
             $display("PASS: sparse_mlp_zs budget matched golden values, the reference model, the time bound and constant time");
-        else
+        else begin
             $display("FAILED: %0d golden errors, %0d reference errors, %0d time-bound errors, %0d constant-time errors",
                      errors, stress_err, time_err, ct_err);
+            $fatal(1, "tb_zs_budget failed");
+        end
         $finish;
     end
 
@@ -343,6 +346,6 @@ module tb_zs_budget;
     initial begin
         #3000000000;
         $display("FAILED: simulation timeout");
-        $finish;
+        $fatal(1, "tb_zs_budget timed out");
     end
 endmodule

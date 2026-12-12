@@ -82,9 +82,17 @@
 //                    order they were written, so the most useful inputs must
 //                    be written first (software/export_budget.py does that).
 //                    Layer 2 is small and always runs completely.
-//   const_time       1 = 'done' comes exactly budget + PAD cycles after 'start'
-//                    for EVERY image (needs budget != 0). The run time then
-//                    tells nothing about the image.
+//   const_time       1 = 'done' comes exactly budget + PAD + 1 cycles after the
+//                    'start' edge for EVERY image (needs budget != 0). The run
+//                    time then tells nothing about the image. PAD must cover
+//                    what follows layer 1 (the finish sweeps and all of layer 2);
+//                    if a larger network ever needed more, 'done' would come
+//                    late and the run time would depend on the image again.
+//                    The CPU can see this: after SMAC.RUN, SMAC.CYC is then
+//                    above budget+PAD+1 (after SMAC.RUNM it also counts the
+//                    fixed loader time).
+//                    Simulation also prints an error in that case (see the end
+//                    of this file).
 //
 // The same rule is implemented in software/budget_lib.py (truncate with
 // column_cycles), which produces the golden values for tb_zs_budget.v.
@@ -106,7 +114,7 @@ module sparse_mlp_zs #(
     input  wire                 start,
 
     input  wire [15:0]          budget,      // layer-1 cycle budget, 0 = no limit
-    input  wire                 const_time,  // 1 = done exactly budget + PAD cycles after start
+    input  wire                 const_time,  // 1 = done exactly budget + PAD + 1 cycles after start
 
     // write port of the image (pixels must come in order 0..783)
     input  wire                 img_we,
@@ -191,7 +199,7 @@ module sparse_mlp_zs #(
     localparam S_IDLE = 2'd0;
     localparam S_RUN  = 2'd1;          // stream columns through the MAC
     localparam S_FIN  = 2'd2;          // finish sweep: bias, ReLU, shift, store
-    localparam S_PAD  = 2'd3;          // const_time only: wait until budget + PAD cycles have passed
+    localparam S_PAD  = 2'd3;          // const_time only: wait until t_run reaches budget + PAD
 
     reg [1:0]         state;
     reg               layer;           // 0 = fc1, 1 = fc2
@@ -475,4 +483,16 @@ module sparse_mlp_zs #(
             endcase
         end
     end
+
+`ifndef SYNTHESIS
+    // Simulation-only check of the constant-time promise. The answer is ready in
+    // the cycle of the last logit (neuron 9 of layer 2). If t_run has already
+    // reached the target then, PAD was too small: 'done' will be late and the
+    // run time is no longer the same for every image.
+    always @(posedge clk)
+        if (!rst && state == S_FIN && layer && neuron == 7'd9 &&
+            const_time && budget != 16'd0 && t_run >= t_target)
+            $display("ERROR: sparse_mlp_zs: constant time broken, PAD = %0d is too small (t_run = %0d, target = %0d)",
+                     PAD, t_run, t_target);
+`endif
 endmodule

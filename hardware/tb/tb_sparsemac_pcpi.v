@@ -14,7 +14,8 @@
 //   - several images in a row, and a RUN right after a RUN,
 //   - the result of the golden images through the PCPI wires.
 //
-// Run from the repository root: `make sim-pcpi` (needs `make export-sparse`).
+// Run from the repository root with `make sim-pcpi`. A failure ends the
+// simulation with exit code 1.
 `timescale 1ns/1ps
 module tb_sparsemac_pcpi;
     parameter ZERO_SKIP = 1;
@@ -272,7 +273,7 @@ module tb_sparsemac_pcpi;
         exec(insn(7'd0, 3'd1, 7'h0b), 0, 0);
         if (ready_cycles != 1) begin errors = errors + 1; $display("FAIL: second RUN did not finish"); end
 
-        // ---- reset in the middle of nothing: logits keep working afterwards ----
+        // ---- one more normal image after all of the above: results are still correct ----
         run_image(7);
         if (pred_r !== {24'd0, gold_pred[7]}) begin
             errors = errors + 1; $display("FAIL: image 7 pred=%0d expected=%0d", pred_r, gold_pred[7]);
@@ -280,13 +281,17 @@ module tb_sparsemac_pcpi;
 
         $display("%0d golden images matched through the PCPI wires (ZERO_SKIP=%0d)", pass_ct + 1, ZERO_SKIP);
         if (errors == 0) $display("PASS: sparsemac_pcpi handshake and results are correct");
-        else             $display("FAILED: %0d errors", errors);
+        else begin
+            $display("FAILED: %0d errors", errors);
+            $fatal(1, "tb_sparsemac_pcpi failed");
+        end
         $finish;
     end
 
+    // Safety net: stop if something hangs
     initial begin
         #2000000000;
         $display("FAILED: simulation timeout");
-        $finish;
+        $fatal(1, "tb_sparsemac_pcpi timed out");
     end
 endmodule

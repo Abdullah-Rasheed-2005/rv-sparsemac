@@ -1,197 +1,243 @@
 # rv-sparsemac
 
-A sparse multiply-accumulate (MAC) accelerator for a small neural network,
-attached to a RISC-V core as a custom instruction.
+[![ci](https://github.com/Abdullah-Rasheed-2005/rv-sparsemac/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdullah-Rasheed-2005/rv-sparsemac/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The idea: after pruning, most weights of a neural network are zero, and most
-MNIST pixels are zero too. A MAC unit that **skips the zeros** does much less
-work. This project builds the full chain: train a model, prune and quantize it,
-export it to hardware, build the Verilog accelerator and run it on a RISC-V
-core (in simulation).
+A zero-skipping neural-network accelerator in Verilog, attached to a PicoRV32
+RISC-V core through custom instructions, with a hard limit on its run time.
 
-## Status
+After pruning, most weights of a neural network are zero, and most MNIST pixels
+are zero too. An accelerator that skips both kinds of zeros does about 25 times
+fewer multiply-accumulates (MACs) than a dense one. The catch is that its run
+time then depends on the image, so there is no worst-case guarantee and the run
+time leaks information about the input. This project builds the whole chain,
+from training to RTL to firmware, and adds a hardware cycle budget and a
+constant-time mode: the budget bounds the worst case for 0.04 points of
+accuracy, and the constant-time mode makes the run time the same for every image.
 
-| Part | State |
+Everything runs in simulation and is checked bit for bit against golden values
+from the integer software model. The design has been synthesized for a Lattice
+ECP5 FPGA but has not run on a board yet.
+
+## Key results
+
+Cycle counts come from RTL simulation of 100 MNIST test images (the worst
+cases from an image with every pixel at 255), accuracies from all 10,000 test
+images. The simulation numbers are reproduced by `make report`
+([docs/results.md](docs/results.md)), the FPGA numbers by `make synth` and
+`make synth-timing` ([docs/synthesis.md](docs/synthesis.md)). The first three
+rows use the 80% pruned model; the budget rows use the 90% pruned, budget-aware
+model.
+
+| What | Result |
 |---|---|
-| Train, prune, fine-tune, quantize to int8 | Done |
-| Integer-only inference + hex export + golden vectors | Done |
-| MAC unit (`hardware/rtl/mac.v`) + testbench | Done |
-| Sparse dot-product engine (skips zero weights) + testbench | Done |
-| Control FSM + full inference in simulation | Done |
-| Zero-skipping accelerator (skips zero pixels and zero hidden values too) + stress tests | Done |
-| RISC-V integration (PicoRV32 + PCPI custom instructions) + C firmware | Done |
-| Cycle benchmark: CPU software vs accelerator (simulation) | Done |
-| Dense reference in simulation (same engine, nothing skipped) | Done |
-| Bounded run time: hard cycle budget + constant-time mode (`SMAC.CFG`), budget-aware model | Done |
-| Accelerator loads the image itself (second bus master, `SMAC.RUNM`) | Done |
-| Synthesis for a Lattice ECP5 FPGA (cell counts, cost of the budget and the loader) | Done |
-| Running on an FPGA board | Planned |
+| Accelerator cycles per image (zero weights and zero activations skipped) | 2,163 |
+| Same network, only zero weights skipped / nothing skipped | 11,030 / 51,186 |
+| Speed-up over the same algorithm in C on PicoRV32 (whole loop / compute only) | 19.6x / 75.6x |
+| Worst-case accelerator cycles without / with the layer-1 budget (all-255 image) | 5,898 / 1,356 |
+| Accuracy without / with the budget (90% pruned model) | 96.85% / 96.81% |
+| Constant-time mode | 1,801 cycles for every image |
+| Fashion-MNIST on the same hardware, without / with a budget | 86.27% / 86.02% |
+| ECP5 resources, whole co-processor | 2,287 LUT4, 709 FF, 21 block RAM, 1 multiplier |
+| Cost of the budget and constant-time logic | +64 LUT4, +18 FF, no memory |
+| Clock frequency after place and route (one nextpnr run) | 38 MHz |
 
-See [docs/roadmap.md](docs/roadmap.md) for the detailed plan.
+The speed-up is quoted against a CPU that also skips zeros. The much larger
+figure against a dense CPU loop is in docs/results.md, but it is not a fair
+comparison.
 
-## Software results (MNIST, 10,000 test images)
+## How it works
 
-Network: 784 -> 64 -> 10, weights quantized to int8.
+```
+ Python (software/)                      Verilog (hardware/)               C (firmware/)
+ ---------------------------------       -------------------------         --------------------------
+ train 784-64-10 MLP                     sparse_mlp_zs.v                   main.c
+   -> prune fc1, fine-tune                 input-stationary, skips           runs 100 images, checks
+   -> int8 weights, integer-only            zero weights and zero            every logit against the
+      inference (golden values)            activations, cycle budget         CPU's own result
+   -> hex files (CSR / CSC lists)  ---->  sparsemac_pcpi.v           <---  smac.h: SMAC.* custom
+                                            PCPI custom instructions,        instructions
+                                            image loader (bus master)
+                                          PicoRV32 (third_party/)
+```
+
+1. **Model.** A 784-64-10 fully connected network is trained on MNIST. The
+   smallest 80% (main simulations) or 90% (budget model) of the first-layer
+   weights are pruned and the network is fine-tuned with the mask held fixed.
+2. **Integers only.** Weights become int8 with one symmetric scale per layer,
+   pixels stay 0..255, sums are 32-bit and the hidden layer is scaled by a right
+   shift. This is exactly what the hardware computes, so the Python model gives
+   golden values for every logit.
+3. **Accelerator.** `sparse_mlp_zs.v` keeps a list of the nonzero inputs and
+   reads the weights by column, so both loops contain only nonzero values and
+   almost every cycle does a useful MAC.
+4. **Bounded run time.** The inputs are visited most-useful-first. A cycle
+   budget for layer 1 stops the work at a fixed cost, and the model is
+   fine-tuned for that cut. A constant-time mode pads every run to the same
+   length.
+5. **RISC-V system.** PicoRV32 talks to the accelerator through six custom
+   instructions (`SMAC.LDW`, `RUN`, `LOGIT`, `CYC`, `CFG`, `RUNM`). With
+   `SMAC.RUNM` the accelerator fetches the image from RAM itself.
+
+Details: [docs/architecture.md](docs/architecture.md) (network and integer
+pipeline) and [docs/hardware.md](docs/hardware.md) (accelerator, custom
+instructions, run-time budget).
+
+## Getting started
+
+### Requirements
+
+- Ubuntu 24.04, native or under WSL (other Linux systems should work with the same packages)
+- Icarus Verilog, Yosys and the RISC-V cross compiler:
+  ```bash
+  sudo apt install iverilog yosys gcc-riscv64-unknown-elf python3-venv
+  ```
+- Python 3.10 or newer (PyTorch is installed by `make venv`)
+- Optional, for `make synth-timing`: `nextpnr-ecp5`
+
+### Clone and check
+
+```bash
+git clone --recurse-submodules https://github.com/Abdullah-Rasheed-2005/rv-sparsemac.git
+cd rv-sparsemac
+make venv && source venv/bin/activate
+make test
+```
+
+`make test` runs the checks that need neither PyTorch nor the MNIST download:
+the hex-file check, the accelerator testbenches (all except the budget ones)
+and the full RISC-V system simulation (about 10 minutes, most of it `sim-soc`). Each testbench ends with a
+`PASS:` line, and a failing one stops `make` with exit code 1. The same checks
+run on GitHub for every push.
+
+The trained models are in `models/` and the hex files in `hardware/mem/`, so
+nothing has to be trained first.
+
+### Common targets
+
+```bash
+make help            # every target with a one-line description
+
+# software (MNIST is downloaded on first use)
+make train           # train the float32 baseline
+make finetune        # prune fc1 (70/80/90%) and fine-tune
+make export          # integer inference and hex files in hardware/mem/
+make verify          # check the hex files against the golden values
+
+# accelerator alone
+make sim-zs          # zero-skipping accelerator, 100 golden images + stress tests
+make sim-zs-budget   # cycle budget and constant time
+make sim-dense       # the same engine with nothing skipped (dense baseline)
+
+# RISC-V system
+make sim-soc         # PicoRV32 + accelerator run the firmware on 100 images
+make sim-soc-budget  # the CPU sets the budget with SMAC.CFG
+
+# FPGA
+make synth           # ECP5 cell counts, written to docs/synthesis.md
+make sim-gate        # the synthesized netlist runs the budget testbench
+
+# everything
+make report          # run all simulations and rewrite docs/results.md (about an hour)
+```
+
+`train_baseline.py` uses no fixed seed, so retraining gives a slightly
+different baseline. The hardware results and the accuracy tables come from the
+committed models; the budget studies fine-tune further models when they run.
+`make synth` alone rewrites docs/synthesis.md without the clock frequency; run
+`make synth-timing` (needs nextpnr-ecp5) to measure it again.
+
+## Results in more detail
+
+### Accuracy (10,000 test images)
 
 | Model | Accuracy |
 |---|---|
 | Float32 baseline | 96.82% |
-| fc1 pruned 80% + fine-tuned, float | 96.87% |
-| fc1 pruned 80% + fine-tuned, **pure integer pipeline** | **96.89%** |
-| fc1 pruned 90% + fine-tuned, int8 | 95.73% |
+| fc1 pruned 80%, fine-tuned, float | 96.87% |
+| fc1 pruned 80%, fine-tuned, integer pipeline | 96.89% |
+| fc1 pruned 90%, fine-tuned, int8 | 95.73% |
+| fc1 pruned 90%, budget-aware fine-tuning, no budget | 96.85% |
+| fc1 pruned 90%, budget-aware fine-tuning, budget 1,000 cycles | 96.81% |
 
-Average multiply-accumulates per image (measured on 100 test images):
+### Work per image (100 test images)
 
 | Method | MACs per image | Reduction |
 |---|---|---|
-| Dense (no skipping) | 50,816 | 1.0x |
+| Dense | 50,816 | 1.0x |
 | Skip zero weights | 10,666 | 4.8x |
 | Skip zero inputs | 9,347 | 5.4x |
 | Skip both | 2,077 | 24.5x |
 
-**Important:** the table above counts MAC operations. The measured hardware
-result (RTL simulation, 100 test images) is in
-[docs/results.md](docs/results.md): the zero-skipping accelerator needs about
-2,163 cycles per image, against 11,030 for the weight-skipping-only design
-and 51,186 for the same engine with nothing skipped (`make sim-dense`). The remaining cycles over the
-2,077 useful MACs are pipeline start-up and the finish sweeps.
+The zero-skipping accelerator needs 2,163 cycles for those 2,077 MACs; the rest
+is pipeline start-up and the two finish sweeps.
 
-Details and notes: [docs/results.md](docs/results.md).
+### Bounded run time (layer 1, 10,000 test images, exact hardware arithmetic)
+
+| Model | Accuracy | Average cycles | Guaranteed worst case |
+|---|---|---|---|
+| 80% pruned, no budget (plain fine-tuning) | 97.07% | 1,857 | 10,036 |
+| 90% pruned, no budget | 96.85% | 923 | 5,483 |
+| **90% pruned, budget 1,000** | **96.81%** | **857** | **1,000** |
+| Pruning alone until the worst case is 1,000 (605 weights left) | 87.70% | - | 1,000 |
+
+The last row is the obvious alternative: prune until even the worst image is
+fast enough. In the same experiment a budget with the same worst case keeps
+95.37% against 87.70% (docs/budget_study.md, section B). Why the budget works and what it
+does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | The network, the integer pipeline and the hex export |
+| [docs/hardware.md](docs/hardware.md) | The accelerator step by step, custom instructions, memory map, run-time budget, verification |
+| [docs/results.md](docs/results.md) | Every measured number (written by `make report`) |
+| [docs/budget_study.md](docs/budget_study.md) | Seeds, fixed-worst-case alternatives and the timing leak |
+| [docs/budget_pareto.md](docs/budget_pareto.md) | Pruning and the budget together; how the hardware model was chosen |
+| [docs/fashion_pareto.md](docs/fashion_pareto.md) | The same study on Fashion-MNIST |
+| [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
+| [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
+| [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
 
 ## Repository layout
 
 ```
 rv-sparsemac/
-├── README.md
-├── LICENSE
-├── Makefile                  shortcuts for every step (run `make help`)
-├── requirements.txt          Python packages
-├── docs/
-│   ├── architecture.md       network, integer pipeline, hardware overview
-│   ├── hardware.md           the accelerator and the RISC-V system in detail
-│   ├── results.md            all measured numbers
-│   └── roadmap.md            plan and progress
-├── software/                 Python: train, prune, quantize, export
-│   ├── paths.py              all file paths in one place
-│   ├── model.py              the 784-64-10 network
-│   ├── train_baseline.py
-│   ├── evaluate_baseline.py
-│   ├── inspect_weights.py
-│   ├── sweep_prune_both_layers.py
-│   ├── sweep_prune_fc1.py
-│   ├── finetune_pruned.py
-│   ├── export_int8.py
-│   ├── verify_export.py
-│   ├── export_sparse.py      sparse (CSR and CSC) weight lists + golden vectors
-│   ├── export_dense_lists.py dense lists in the sparse format (for sim-dense)
-│   ├── make_edge_model.py    artificial network for corner cases (sim-zs-edge)
-│   ├── budget_lib.py         the run-time budget rule (exact integer model)
-│   ├── budget_experiment.py  accuracy with a budget + budget-aware fine-tuning
-│   ├── budget_study.py       seeds, alternatives with the same worst case, timing leak
-│   ├── budget_pareto.py      pruning and the budget together (picks the hardware model)
-│   ├── fashion_pareto.py     the same study on Fashion-MNIST
-│   ├── export_budget.py      export a budget-aware model (build/budget_mem or build/fashion_mem)
-│   └── learning/             small exercises used while learning
-├── models/                   trained PyTorch weights (.pth)
-├── firmware/                 C program for the RISC-V core + custom-instruction header
-├── scripts/                  write_results.py, synth_report.py: write the measured numbers into docs/
-└── hardware/
-    ├── rtl/                  Verilog design files
-    ├── tb/                   Verilog testbenches
-    ├── mem/                  hex weights + golden vectors for $readmemh
-    └── third_party/          external cores (PicoRV32, as a git submodule)
+|-- Makefile              every step as a make target (make help)
+|-- requirements.txt      Python packages
+|-- docs/                 design notes and measured results
+|-- software/             Python: train, prune, quantize, export, budget studies
+|   `-- learning/         small exercises on pruning and quantization
+|-- models/               trained weights (.pth) and input orders
+|-- hardware/
+|   |-- rtl/              Verilog design
+|   |-- tb/               Verilog testbenches
+|   |-- mem/              hex weights and golden values for $readmemh
+|   |-- synth/            files used only for synthesis and gate-level simulation
+|   `-- third_party/      PicoRV32 (git submodule)
+|-- firmware/             C program and custom-instruction header for PicoRV32
+|-- scripts/              write the measured numbers into docs/
+`-- .github/workflows/    continuous integration (make test, make synth)
 ```
 
-## Quick start
+## Limitations
 
-All commands run from the repository root.
+- Simulation only. The design is synthesized for an ECP5 but has not run on a
+  board, and the 38 MHz clock is one place-and-route run, not a closed design.
+- Energy is not measured.
+- One small network (784-64-10) on two datasets. The budget idea is not shown
+  on larger networks or convolutions.
+- The hard budget covers layer 1 only. Layer 2 is small and bounded by its own
+  size; the constant-time mode covers the whole run.
+- The model and the budget were chosen by looking at test-set accuracy of a few
+  configurations, which is slightly optimistic (docs/hardware.md, section 6.6).
 
-```bash
-# 1. Python environment
-make venv
-source venv/bin/activate
+## Acknowledgements
 
-# 2. Software pipeline
-make train        # train the float32 baseline
-make evaluate     # baseline accuracy
-make finetune     # prune fc1 (70/80/90%) and fine-tune
-make export       # integer inference + hex files in hardware/mem/
-make verify       # check hex files against golden vectors
-
-# 3. Hardware (needs Icarus Verilog: sudo apt install iverilog)
-make sim-mac      # simulate the MAC unit
-make export-sparse  # sparse (index, value) lists
-make sim-sparse   # simulate the sparse dot-product engine
-make sim-mlp      # whole network, skips zero weights
-make sim-zs       # whole network, skips zero weights AND zero activations
-make sim-dense    # same engine with nothing skipped (dense baseline)
-make sim-zs-budget  # bounded run time: hard cycle budget and constant time
-
-# 4. RISC-V system. One-time setup: the PicoRV32 submodule and the RISC-V compiler
-#    git submodule update --init      (or clone with --recurse-submodules)
-#    sudo apt install gcc-riscv64-unknown-elf
-make sim-pcpi     # custom-instruction wrapper alone
-make sim-soc      # PicoRV32 + accelerator run the firmware on 100 images
-make sim-soc-budget  # same with the run-time budget set by the CPU (SMAC.CFG)
-make sim-zs-fashion  # the accelerator with the Fashion-MNIST model (same hardware)
-make sim-soc-fashion # PicoRV32 + accelerator with the Fashion-MNIST model
-make report       # run everything and write the numbers into docs/results.md
-
-# 5. Synthesis (needs: sudo apt install yosys)
-make synth        # cell counts for a Lattice ECP5, written to docs/synthesis.md
-make sim-gate     # the synthesized netlist runs the budget testbench (a few minutes)
-```
-
-The trained models are already in `models/` and the hex files are already in
-`hardware/mem/`, so you can run `make verify` and `make sim-mac` without
-training anything.
-
-Note: `train_baseline.py` has no fixed random seed, so retraining gives a slightly different baseline than the 96.82% reported here. All reported numbers come from the committed models in `models/`.
-
-## Bounded run time
-
-A zero-skipping accelerator is fast on average, but its run time depends on the
-image: an image with every pixel set is about five times slower than an average
-digit. With `SMAC.CFG` the CPU gives layer 1 a hard cycle budget. The inputs are
-visited most-useful-first and the model is fine-tuned to cope with a cut image.
-
-Measured on the 10,000 test images (layer-1 cycles, exact hardware arithmetic):
-
-| Model | Accuracy | Average cycles | Guaranteed worst case |
-|---|---|---|---|
-| 80 % pruned, no budget | 97.07% | 1,857 | 10,036 |
-| 90 % pruned, no budget | 96.85% | 923 | 5,483 |
-| **90 % pruned, budget 1,000** | **96.81%** | **857** | **1,000** |
-| pruning alone until the worst case is 1,000 (605 weights left) | 87.70% | - | 1,000 |
-
-The same hardware also runs a Fashion-MNIST model (only half of the pixels are
-zero there, and the task is harder): 86.27 % without a budget, 86.02 % with a
-budget of 1,850 cycles instead of a worst case of 5,755
-([docs/fashion_pareto.md](docs/fashion_pareto.md)).
-
-In constant-time mode every image takes exactly the same number of cycles. With
-`SMAC.RUNM` the accelerator also fetches the image from memory itself, in a fixed
-number of cycles, so the bound and the constant time hold for the whole inference
-as the CPU sees it.
-Why this works and what it does not cover: [docs/hardware.md](docs/hardware.md)
-section 6. All numbers: [docs/results.md](docs/results.md),
-[docs/budget_study.md](docs/budget_study.md), [docs/budget_pareto.md](docs/budget_pareto.md).
-
-## How it works (short version)
-
-1. **Train** a small fully connected network on MNIST.
-2. **Prune** the smallest 80% of the fc1 weights, then **fine-tune** with a
-   mask so the removed weights stay zero. Accuracy comes back to baseline.
-3. **Quantize** weights to int8 with a symmetric scale (`scale = max|w| / 127`).
-4. Run inference with **integers only** (pixels 0..255, int8 weights, 32-bit
-   accumulators, a right shift instead of a divide). This is what the hardware
-   will do.
-5. **Export** the weights as hex files together with golden outputs. The
-   Verilog testbench must reproduce the golden outputs bit for bit.
-
-More in [docs/architecture.md](docs/architecture.md) (the network) and
-[docs/hardware.md](docs/hardware.md) (the accelerator and the RISC-V system).
+- [PicoRV32](https://github.com/YosysHQ/picorv32) by Claire Xenia Wolf (ISC license), used unchanged as a git submodule.
+- Icarus Verilog, Yosys and nextpnr for simulation and synthesis.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). PicoRV32 keeps its own ISC license.

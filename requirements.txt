@@ -1,4 +1,5 @@
-torch
-torchvision
-numpy
-matplotlib
+# Python packages for software/ (make venv installs them).
+# scripts/ needs only the standard library, and make test needs only numpy.
+numpy>=1.24
+torch>=2.0
+torchvision>=0.15

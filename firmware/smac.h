@@ -48,11 +48,16 @@ static inline void smac_cfg(uint32_t budget, uint32_t const_time)
 
 /* SMAC.RUNM: the accelerator fetches the 784 pixels itself from 'image' (normal
  * pixel order, address a multiple of 4), runs, and returns the predicted digit.
- * No SMAC.LDW is needed. SMAC.CYC then gives the cycles of the whole instruction. */
+ * No SMAC.LDW is needed. SMAC.CYC then gives the cycles of the whole instruction.
+ *
+ * The "memory" clobber matters here. The compiler only sees a pointer going into
+ * the instruction, not that the accelerator reads the 784 bytes behind it. The
+ * clobber tells it that memory is used, so every store to the image is finished
+ * before the instruction runs and nothing is cached in registers across it. */
 static inline uint32_t smac_runm(const void *image)
 {
     uint32_t pred;
-    asm volatile (".insn r 0x0b, 5, 0, %0, %1, zero" : "=r"(pred) : "r"(image));
+    asm volatile (".insn r 0x0b, 5, 0, %0, %1, zero" : "=r"(pred) : "r"(image) : "memory");
     return pred;
 }
 

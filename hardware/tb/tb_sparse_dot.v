@@ -1,14 +1,15 @@
 // tb_sparse_dot.v - Testbench for sparse_dot.v
 //
-// Needs the files written by software/export_sparse.py (run `make export-sparse`
-// once). Run from the repository root with `make sim-sparse`.
+// Uses the files written by software/export_sparse.py (already in hardware/mem/).
+// Run from the repository root with `make sim-sparse`. A failure ends the
+// simulation with exit code 1.
 //
 // What it checks, against golden values computed in Python:
 //   1. fc1: 64 neurons x 10 images, raw dot product of the pixels
 //   2. fc2: 10 neurons x 10 images, raw dot product of the hidden values
 //   3. count = 0 gives result 0
 //   4. a start pulse while the engine is busy is ignored
-// It also adds up the clock cycles, so we can compare with the dense case.
+// It also adds up the clock cycles, for a comparison with the dense case.
 `timescale 1ns/1ps
 module tb_sparse_dot;
     localparam NIMG = 10;   // must match N_TEST in software/export_sparse.py
@@ -166,8 +167,10 @@ module tb_sparse_dot;
         if (errors == 0)
             $display("PASS: sparse_dot matched the golden values (%0d fc1 + %0d fc2 neurons)",
                      NIMG*64, NIMG*10);
-        else
+        else begin
             $display("FAILED: %0d errors", errors);
+            $fatal(1, "tb_sparse_dot failed");
+        end
         $finish;
     end
 
@@ -175,6 +178,6 @@ module tb_sparse_dot;
     initial begin
         #500000000;
         $display("FAILED: simulation timeout");
-        $finish;
+        $fatal(1, "tb_sparse_dot timed out");
     end
 endmodule

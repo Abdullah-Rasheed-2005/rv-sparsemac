@@ -1,7 +1,7 @@
 // tb_soc.v - PicoRV32 + sparse accelerator (PCPI) + RAM, running the firmware
 //
 //        +-----------+  native memory bus   +----------------------------+
-//        | PicoRV32  | <------------------> | RAM 256 KB (byte array)    |
+//        | PicoRV32  | <------------------> | RAM 512 KB (byte array)    |
 //        |           |                      | + 3 test "devices" (MMIO)  |
 //        |           |  PCPI wires          +----------------------------+
 //        |           | <------------------> sparsemac_pcpi -> accelerator
@@ -22,7 +22,9 @@
 // compared with zero-wait memory. The accelerator's own memories are not on
 // this bus and have no wait state, so keep this in mind when reading speedups.
 //
-// Run from the repository root with `make sim-soc` (or `make sim-soc-ws`).
+// Run from the repository root with `make sim-soc` (or `make sim-soc-ws`,
+// `make sim-soc-budget`, `make sim-soc-fashion`). A failure ends the simulation
+// with exit code 1.
 `timescale 1ns/1ps
 `include "layout.vh"          // generated from firmware/layout.h by the Makefile
 `ifndef MEMDIR
@@ -241,7 +243,7 @@ module tb_soc;
     always @(posedge clk) begin
         if (resetn && trap) begin
             $display("\nFAILED: the CPU trapped (illegal instruction, bad address or misaligned access) at cycle %0d", cycle_no);
-            $finish;
+            $fatal(1, "tb_soc: CPU trap");
         end
         if (exited) begin
             $display("\n--- testbench ---");
@@ -280,9 +282,11 @@ module tb_soc;
             if (exit_code == 0 && errors == 0 && pred_errors == 0 && nimg > 0 && res_cnt == NPASS*nimg*11)
                 $display("PASS: CPU + accelerator matched golden logits and predictions (%0d images, %0d logits)",
                          nimg, nimg*10);
-            else
+            else begin
                 $display("FAILED: exit code %0d, %0d logit errors, %0d prediction errors, %0d images",
                          exit_code, errors, pred_errors, nimg);
+                $fatal(1, "tb_soc failed");
+            end
             $finish;
         end
     end
@@ -291,6 +295,6 @@ module tb_soc;
     initial begin
         #2000000000;
         $display("FAILED: simulation timeout (cycle %0d, %0d result words)", cycle_no, res_cnt);
-        $finish;
+        $fatal(1, "tb_soc timed out");
     end
 endmodule

@@ -1,107 +1,72 @@
 # Hardware
 
+The Verilog design, its testbenches and the memory files they read. How the
+design works is explained in [../docs/hardware.md](../docs/hardware.md).
+
+## Folders
+
 | Folder | Content |
 |---|---|
 | `rtl/` | Verilog design files |
-| `tb/` | Verilog testbenches (one per module, named `tb_<module>.v`) |
-| `mem/` | Hex weights and golden vectors, written by `software/export_int8.py` |
-| `third_party/` | External cores, e.g. PicoRV32 as a git submodule |
+| `tb/` | testbenches named `tb_<module>.v`, plus `tb_zs_budget.v` (run-time budget) and `tb_soc.v` (whole system) |
+| `mem/` | hex weights and golden values of the 80% pruned model ([mem/README.md](mem/README.md)) |
+| `synth/` | files used only for synthesis and the gate-level simulation |
+| `third_party/` | PicoRV32 as a git submodule |
 
-## Simulating
-
-From the repository root:
-
-```bash
-make sim-mac
-```
-
-Needs Icarus Verilog (`sudo apt install iverilog`). Expected last line:
-
-```
-PASS: all MAC tests passed (acc=...)
-```
-
-The sparse dot-product engine needs its sparse files first (once):
-
-```bash
-make export-sparse
-make sim-sparse
-```
-
-Expected last line:
-
-```
-PASS: sparse_dot matched the golden values (640 fc1 + 100 fc2 neurons)
-```
-
-The whole network (control FSM + sparse engine, all 100 golden images):
-
-```bash
-make sim-mlp
-```
-
-Expected last line:
-
-```
-PASS: sparse_mlp matched golden logits and predictions (100 images, 1000 logits)
-```
-
-The zero-skipping version (skips zero pixels and zero hidden values too, plus
-stress tests against a dense reference model):
-
-```bash
-make sim-zs
-```
-
-Expected last line:
-
-```
-PASS: sparse_mlp_zs matched golden logits and the reference model (100 + 24 images)
-```
-
-An artificial network with saturating hidden values, tied logits, a fully pruned
-neuron and empty columns (the real model never produces these):
-
-```bash
-make sim-zs-edge
-```
-
-## RISC-V system (PicoRV32 + accelerator)
-
-One-time setup (PicoRV32 is a git submodule, the compiler turns C into RISC-V code):
-
-```bash
-git submodule update --init
-sudo apt install gcc-riscv64-unknown-elf
-```
-
-Then, after `make export-sparse`:
-
-```bash
-make sim-pcpi    # the PCPI wrapper alone: handshake, foreign instructions, results
-make sim-soc     # CPU + accelerator run firmware/main.c on 100 images
-make sim-soc-ws  # same with the weight-skipping-only accelerator (comparison)
-```
-
-Expected last line of `make sim-soc`:
-
-```
-PASS: CPU + accelerator matched golden logits and predictions (100 images, 1000 logits)
-```
+## Design files
 
 | File | Content |
 |---|---|
-| `rtl/sparse_mlp_zs.v` | accelerator, skips zero weights and zero activations |
-| `rtl/sparsemac_pcpi.v` | PCPI wrapper: the custom instructions `SMAC.LDW/RUN/LOGIT/CYC/CFG/RUNM` and the image loader (second bus master) |
-| `synth/zs_nobudget.v` | the accelerator with the budget tied off, only for `make synth` |
-| `synth/dp16kd_sim.v` | simulation model of the ECP5 block RAM, only for `make sim-gate` (Yosys ships none) |
-| `tb/tb_zs_budget.v` | run-time budget and constant time of the accelerator (`make sim-zs-budget`) |
-| `tb/tb_sparse_mlp_zs.v` | golden images + stress tests of the accelerator |
-| `tb/tb_sparsemac_pcpi.v` | PCPI wrapper tested without a CPU |
-| `tb/tb_soc.v` | PicoRV32 + RAM + wrapper running the firmware |
-| `../firmware/` | C firmware, linker script, custom-instruction header |
+| `rtl/mac.v` | multiply-accumulate unit: unsigned 8-bit activation x signed 8-bit weight, 32-bit sum |
+| `rtl/sparse_dot.v` | dot product of one neuron over its nonzero weights only |
+| `rtl/sparse_mlp.v` | whole network, output by output; skips zero weights only (reference design) |
+| `rtl/sparse_mlp_zs.v` | the accelerator: input by input, skips zero weights and zero activations; optional cycle budget and constant time |
+| `rtl/sparsemac_pcpi.v` | PCPI wrapper for PicoRV32: the custom instructions `SMAC.LDW/RUN/LOGIT/CYC/CFG/RUNM` and the image loader (second bus master) |
+| `synth/zs_nobudget.v` | the accelerator with the budget tied off, to measure what the budget costs (`make synth`) |
+| `synth/dp16kd_sim.v` | simulation model of the ECP5 block RAM for `make sim-gate` (Yosys ships none) |
+
+## Testbenches
+
+Run every command from the repository root. Each testbench prints a `PASS:`
+line at the end; a failure prints `FAILED:` and ends the simulation with exit
+code 1, so `make` stops.
+
+| Command | Testbench | Checks |
+|---|---|---|
+| `make sim-mac` | `tb_mac.v` | the MAC unit against a model in the testbench |
+| `make sim-sparse` | `tb_sparse_dot.v` | every neuron of 10 images against the golden dot products |
+| `make sim-mlp` | `tb_sparse_mlp.v` | 100 images: every logit, every prediction, hidden values |
+| `make sim-dense` | `tb_sparse_mlp.v` with `-DDENSE_REF` | the same engine fed every weight (measured dense baseline) |
+| `make sim-zs` | `tb_sparse_mlp_zs.v` | 100 golden images and 24 stress images against a reference model |
+| `make sim-zs-edge` | `tb_sparse_mlp_zs.v` | an artificial network with ties, saturation, an empty neuron and empty columns |
+| `make sim-zs-budget` | `tb_zs_budget.v` | cycle budget bit-exact against `software/budget_lib.py`, time bound, constant time |
+| `make sim-zs-fashion` | `tb_zs_budget.v` | the same with the Fashion-MNIST model |
+| `make sim-gate` | `tb_zs_budget.v` with `-DGATE` | the same checks on the synthesized ECP5 netlist |
+| `make sim-pcpi` | `tb_sparsemac_pcpi.v` | the PCPI handshake, foreign instructions, every custom instruction, without a CPU |
+| `make sim-soc` | `tb_soc.v` | PicoRV32 runs `firmware/main.c` on 100 images; the CPU checks every logit |
+| `make sim-soc-ws` | `tb_soc.v` | the same with the weight-skipping-only design (for the comparison) |
+| `make sim-soc-budget` | `tb_soc.v` | the CPU sets the budget and constant time with `SMAC.CFG` |
+| `make sim-soc-fashion` | `tb_soc.v` | the same with the Fashion-MNIST model |
+
+`make test` runs the ones that need no PyTorch (all except the budget and
+Fashion testbenches and `sim-soc-ws`). Each run ends with a PASS line, for example:
+
+```
+PASS: all MAC tests passed (acc=...)
+PASS: sparse_mlp_zs matched golden logits and the reference model (100 + 24 images)
+PASS: CPU + accelerator matched golden logits and predictions (100 images, 1000 logits)
+```
+
+## Tools
+
+```bash
+sudo apt install iverilog yosys gcc-riscv64-unknown-elf
+git submodule update --init      # PicoRV32, once
+```
 
 ## Naming rules
 
-- Design file `foo.v` contains module `foo`.
-- Its testbench is `tb/tb_foo.v` with module `tb_foo`.
+- The design file `foo.v` contains the module `foo`.
+- Its testbench is `tb/tb_foo.v` with the module `tb_foo`. The two system-level
+  testbenches (`tb_zs_budget.v`, `tb_soc.v`) are named after what they test.
+- Files in `synth/` are never part of a normal simulation.

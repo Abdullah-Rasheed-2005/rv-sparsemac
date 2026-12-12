@@ -1,13 +1,15 @@
-# ============================================================
-# quantize_practice.py - Learning exercise: quantization
-# Turns a small list of float weights into int8 numbers.
-#
-# NOTE: This exercise uses the "min to max" (asymmetric) formula
-# without a zero-point, so it clips the biggest values (see the
-# output: 0.85 and 0.91 both become 127). The real project uses
-# the symmetric formula scale = max(|w|) / 127.
-# See software/export_int8.py for the real version.
-# ============================================================
+"""
+quantize_practice.py - Learning exercise: quantization
+======================================================
+Turns a small list of float weights into int8 numbers.
+
+This exercise uses the "min to max" (asymmetric) formula without a zero-point,
+so it clips the biggest values (in the output, 0.85 and 0.91 both become 127).
+The real project uses the symmetric formula scale = max(|w|) / 127; see
+software/export_int8.py.
+
+Run: python3 software/learning/quantize_practice.py (no packages needed)
+"""
 
 def calculate_scale_factor(weights, bits=8):
     """

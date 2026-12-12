@@ -14,23 +14,8 @@ Run from the repository root (after export_int8.py):
 
 import numpy as np
 
+from hexio import load_hex, read_params
 from paths import MEM_DIR
-
-
-def load_hex(path, bits, signed=True):
-    """Read a hex file and turn each line into an integer."""
-    vals = []
-    with open(path) as f:
-        for line in f:
-            s = line.strip()
-            if not s:
-                continue
-            v = int(s, 16)
-            if signed and v >= (1 << (bits - 1)):
-                v -= (1 << bits)   # two's complement: big values are negative
-            vals.append(v)
-    return np.array(vals, dtype=np.int64)
-
 
 W1 = load_hex(MEM_DIR / 'fc1_weights.hex', 8).reshape(64, 784)
 B1 = load_hex(MEM_DIR / 'fc1_bias.hex', 32)
@@ -38,13 +23,8 @@ W2 = load_hex(MEM_DIR / 'fc2_weights.hex', 8).reshape(10, 64)
 B2 = load_hex(MEM_DIR / 'fc2_bias.hex', 32)
 X = load_hex(MEM_DIR / 'test_images.hex', 8, signed=False).reshape(-1, 784)
 
-# Read the settings (we need the shift value)
-params = {}
-with open(MEM_DIR / 'params.txt') as f:
-    for line in f:
-        k, v = line.strip().split('=')
-        params[k] = v
-shift = int(params['shift'])
+# Read the settings (the hidden shift is needed)
+shift = int(read_params(MEM_DIR / 'params.txt')['shift'])
 
 golden_logits = np.loadtxt(MEM_DIR / 'golden_logits.txt', dtype=np.int64)
 golden_pred = np.loadtxt(MEM_DIR / 'golden_pred.txt', dtype=np.int64)

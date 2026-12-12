@@ -1,6 +1,6 @@
 """
 export_dense_lists.py - Write the DENSE weight lists in the sparse file format
-===============================================================================
+==============================================================================
 The sparse engine reads, for every neuron, a list of (index, value) pairs.
 If that list contains EVERY weight of the neuron (zeros included), the very
 same engine does a dense dot product with no skipping at all. That gives a
@@ -20,32 +20,10 @@ import sys
 
 import numpy as np
 
+from hexio import load_hex, write_hex
 from paths import MEM_DIR, ROOT
 
 OUT_DIR = ROOT / 'build' / 'dense_mem'
-
-
-def load_hex(path, bits):
-    """Read a hex file of signed two's complement values."""
-    vals = []
-    with open(path) as f:
-        for line in f:
-            s = line.strip()
-            if not s:
-                continue
-            v = int(s, 16)
-            if v >= (1 << (bits - 1)):
-                v -= (1 << bits)
-            vals.append(v)
-    return np.array(vals, dtype=np.int64)
-
-
-def write_hex(path, values, digits):
-    mask = (1 << (4 * digits)) - 1
-    with open(path, 'w') as f:
-        for v in values:
-            f.write(f'{int(v) & mask:0{digits}x}\n')
-
 
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 

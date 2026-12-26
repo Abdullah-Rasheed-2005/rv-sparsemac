@@ -63,13 +63,15 @@
 //
 // ZERO_SKIP = 1 uses sparse_mlp_zs (skips zero weights AND zero activations),
 // ZERO_SKIP = 0 uses sparse_mlp    (skips zero weights only).
-// The weight memories are loaded by $readmemh from the folder MEMDIR (default
-// hardware/mem), so the simulation must be started from the repository root.
+// The weight memories are loaded by $readmemh from the folder DIR. Its default is
+// the macro MEMDIR, or hardware/mem if the macro is not set, so the simulation must
+// be started from the repository root. The FPGA build passes an absolute path.
 `ifndef MEMDIR
   `define MEMDIR "hardware/mem"
 `endif
 module sparsemac_pcpi #(
-    parameter ZERO_SKIP = 1
+    parameter ZERO_SKIP = 1,
+    parameter DIR       = `MEMDIR
 ) (
     input  wire        clk,
     input  wire        resetn,
@@ -114,15 +116,15 @@ module sparsemac_pcpi #(
     generate
         if (ZERO_SKIP) begin : g_zs
             sparse_mlp_zs #(
-                .FC1_PTR   ({`MEMDIR, "/fc1_csc_ptr.hex"}),
-                .FC1_ROW   ({`MEMDIR, "/fc1_csc_row.hex"}),
-                .FC1_VAL   ({`MEMDIR, "/fc1_csc_val.hex"}),
-                .FC1_BIAS  ({`MEMDIR, "/fc1_bias.hex"}),
-                .FC2_PTR   ({`MEMDIR, "/fc2_csc_ptr.hex"}),
-                .FC2_ROW   ({`MEMDIR, "/fc2_csc_row.hex"}),
-                .FC2_VAL   ({`MEMDIR, "/fc2_csc_val.hex"}),
-                .FC2_BIAS  ({`MEMDIR, "/fc2_bias.hex"}),
-                .SHIFT_FILE({`MEMDIR, "/hidden_shift.hex"})
+                .FC1_PTR   ({DIR, "/fc1_csc_ptr.hex"}),
+                .FC1_ROW   ({DIR, "/fc1_csc_row.hex"}),
+                .FC1_VAL   ({DIR, "/fc1_csc_val.hex"}),
+                .FC1_BIAS  ({DIR, "/fc1_bias.hex"}),
+                .FC2_PTR   ({DIR, "/fc2_csc_ptr.hex"}),
+                .FC2_ROW   ({DIR, "/fc2_csc_row.hex"}),
+                .FC2_VAL   ({DIR, "/fc2_csc_val.hex"}),
+                .FC2_BIAS  ({DIR, "/fc2_bias.hex"}),
+                .SHIFT_FILE({DIR, "/hidden_shift.hex"})
             ) u_nn (
                 .clk(clk), .rst(rst), .start(nn_start),
                 .budget(cfg_budget), .const_time(cfg_ct),
@@ -133,15 +135,15 @@ module sparsemac_pcpi #(
             );
         end else begin : g_ws
             sparse_mlp #(
-                .FC1_PTR   ({`MEMDIR, "/fc1_nz_ptr.hex"}),
-                .FC1_IDX   ({`MEMDIR, "/fc1_nz_idx.hex"}),
-                .FC1_VAL   ({`MEMDIR, "/fc1_nz_val.hex"}),
-                .FC1_BIAS  ({`MEMDIR, "/fc1_bias.hex"}),
-                .FC2_PTR   ({`MEMDIR, "/fc2_nz_ptr.hex"}),
-                .FC2_IDX   ({`MEMDIR, "/fc2_nz_idx.hex"}),
-                .FC2_VAL   ({`MEMDIR, "/fc2_nz_val.hex"}),
-                .FC2_BIAS  ({`MEMDIR, "/fc2_bias.hex"}),
-                .SHIFT_FILE({`MEMDIR, "/hidden_shift.hex"})
+                .FC1_PTR   ({DIR, "/fc1_nz_ptr.hex"}),
+                .FC1_IDX   ({DIR, "/fc1_nz_idx.hex"}),
+                .FC1_VAL   ({DIR, "/fc1_nz_val.hex"}),
+                .FC1_BIAS  ({DIR, "/fc1_bias.hex"}),
+                .FC2_PTR   ({DIR, "/fc2_nz_ptr.hex"}),
+                .FC2_IDX   ({DIR, "/fc2_nz_idx.hex"}),
+                .FC2_VAL   ({DIR, "/fc2_nz_val.hex"}),
+                .FC2_BIAS  ({DIR, "/fc2_bias.hex"}),
+                .SHIFT_FILE({DIR, "/hidden_shift.hex"})
             ) u_nn (
                 .clk(clk), .rst(rst), .start(nn_start),
                 .img_we(img_we), .img_waddr(img_waddr), .img_wdata(img_wdata),
@@ -179,7 +181,7 @@ module sparsemac_pcpi #(
     // ---------------- image loader (SMAC.RUNM) ----------------
     reg [31:0] ibuf [0:195];            // the image, 4 pixels per word, as read from memory
     reg [15:0] order_rom [0:783];       // input k of the accelerator = pixel order_rom[k]
-    initial $readmemh({`MEMDIR, "/order.hex"}, order_rom, 0, 783);
+    initial $readmemh({DIR, "/order.hex"}, order_rom, 0, 783);
 
     reg [31:0] img_base;                // address of the image (rs1 of SMAC.RUNM)
     reg [7:0]  fw;                      // FETCH: word counter 0..195

@@ -11,6 +11,7 @@ design works is explained in [../docs/hardware.md](../docs/hardware.md).
 | `tb/` | testbenches named `tb_<module>.v`, plus `tb_zs_budget.v` (run-time budget) and `tb_soc.v` (whole system) |
 | `mem/` | hex weights and golden values of the 80% pruned model ([mem/README.md](mem/README.md)) |
 | `synth/` | files used only for synthesis and the gate-level simulation |
+| `fpga/` | the complete system for the Nexys A7-100T board, with Vivado and QuestaSim scripts ([fpga/README.md](fpga/README.md)) |
 | `third_party/` | PicoRV32 as a git submodule |
 
 ## Design files
@@ -47,9 +48,11 @@ code 1, so `make` stops.
 | `make sim-soc-ws` | `tb_soc.v` | the same with the weight-skipping-only design (for the comparison) |
 | `make sim-soc-budget` | `tb_soc.v` | the CPU sets the budget and constant time with `SMAC.CFG` |
 | `make sim-soc-fashion` | `tb_soc.v` | the same with the Fashion-MNIST model |
+| `make sim-fpga` | `fpga/tb/tb_nexys_a7.v` | the board design runs 3 images, checked through the board pins |
+| `make sim-fpga-full` | `fpga/tb/tb_nexys_a7.v` | the board design runs the complete firmware |
 
 `make test` runs the ones that need no PyTorch (all except the budget and
-Fashion testbenches and `sim-soc-ws`). Each run ends with a PASS line, for example:
+Fashion testbenches, `sim-soc-ws` and `sim-fpga-full`). Each run ends with a PASS line, for example:
 
 ```
 PASS: all MAC tests passed (acc=...)

@@ -6,7 +6,7 @@ PY ?= venv/bin/python
 .PHONY: help venv train evaluate inspect sweep-both sweep-fc1 finetune export verify export-sparse \
         sim-mac sim-sparse sim-mlp sim-dense sim-zs sim-zs-edge sim-zs-budget sim-zs-fashion \
         fw sim-pcpi sim-soc sim-soc-ws sim-soc-budget sim-soc-fashion \
-        synth synth-timing sim-gate test report clean
+        synth synth-timing sim-gate fpga-mem sim-fpga sim-fpga-full test report clean
 
 help:
 	@echo "Software (Python, needs the venv: make venv)"
@@ -43,6 +43,9 @@ help:
 	@echo "  synth           cell counts for a Lattice ECP5, written to docs/synthesis.md"
 	@echo "  synth-timing    place and route for the clock frequency, then update docs/synthesis.md"
 	@echo "  sim-gate        the synthesized netlist runs the budget testbench (a few minutes) [torch]"
+	@echo "  fpga-mem        firmware + model as memory files for the Nexys A7 build (hardware/fpga/mem) [torch]"
+	@echo "  sim-fpga        the board design (hardware/fpga) runs 3 images"
+	@echo "  sim-fpga-full   the board design runs the complete firmware (about 15 minutes)"
 	@echo ""
 	@echo "Collections"
 	@echo "  test            the checks that need no PyTorch, about 10 minutes (the same as the CI run)"
@@ -218,6 +221,7 @@ test:
 	$(MAKE) --no-print-directory sim-zs-edge
 	$(MAKE) --no-print-directory sim-pcpi
 	$(MAKE) --no-print-directory sim-soc
+	$(MAKE) --no-print-directory sim-fpga
 
 clean:
 	rm -rf build
@@ -259,3 +263,23 @@ sim-gate:
 	sed '/^module DP16KD(/,/^endmodule/d' $(YOSYS_DAT)/ecp5/cells_sim.v > build/gate/cells_sim_nobram.v
 	iverilog -DGATE -DNIMG=$(GATE_NIMG) -I $(YOSYS_DAT)/ecp5 -o build/gate/sim_gate hardware/tb/tb_zs_budget.v build/gate/zs_gate.v build/gate/cells_sim_nobram.v hardware/synth/dp16kd_sim.v
 	vvp -n build/gate/sim_gate
+
+# ---------------- Nexys A7-100T board (hardware/fpga/README.md) ----------------
+# The files in hardware/fpga/mem are in the repository, so Vivado and QuestaSim can be used on a
+# computer without Python and without the RISC-V compiler. Run fpga-mem only after a change of the
+# firmware or of the model. The firmware is the one of sim-soc-budget with all 100 CSC images.
+fpga-mem: FWDEFS += -DBUDGET_RUN
+fpga-mem: fw
+	$(PY) software/export_budget.py $(BUDGET) $(BUDGET_SPARSITY)
+	python3 scripts/make_fpga_mem.py
+
+FPGA_RTL = $(wildcard hardware/fpga/rtl/*.v) hardware/rtl/sparsemac_pcpi.v hardware/rtl/sparse_mlp_zs.v \
+           hardware/third_party/picorv32/picorv32.v
+FPGA_DEF = -DGENERIC_CLOCK -DRTL_SIM -DMEMDIR='"hardware/fpga/mem"'
+sim-fpga: build/layout.vh
+	iverilog -g2012 -Ibuild $(FPGA_DEF) -s tb_nexys_a7 -o build/sim_fpga hardware/fpga/tb/tb_nexys_a7.v $(FPGA_RTL)
+	vvp build/sim_fpga
+
+sim-fpga-full: build/layout.vh
+	iverilog -g2012 -Ibuild $(FPGA_DEF) -DFULL_RUN -s tb_nexys_a7 -o build/sim_fpga_full hardware/fpga/tb/tb_nexys_a7.v $(FPGA_RTL)
+	vvp build/sim_fpga_full

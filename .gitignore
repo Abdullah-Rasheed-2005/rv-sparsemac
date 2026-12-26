@@ -15,3 +15,13 @@ build/
 # Editor / OS files
 .vscode/
 .DS_Store
+
+# Files that Vivado and QuestaSim write into the folder they are started from
+.Xil/
+vivado*.jou
+vivado*.log
+vivado*.str
+modelsim.ini
+transcript
+vsim.wlf
+wlft*

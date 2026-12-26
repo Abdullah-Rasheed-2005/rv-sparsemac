@@ -136,6 +136,7 @@ make sim-soc-budget  # the CPU sets the budget with SMAC.CFG
 # FPGA
 make synth           # ECP5 cell counts, written to docs/synthesis.md
 make sim-gate        # the synthesized netlist runs the budget testbench
+make sim-fpga        # the Nexys A7-100T board design (Vivado and QuestaSim: hardware/fpga/README.md)
 
 # everything
 make report          # run all simulations and rewrite docs/results.md (about an hour)
@@ -199,6 +200,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
+| [hardware/fpga/README.md](hardware/fpga/README.md) | Nexys A7-100T build with Vivado, waveforms with QuestaSim |
 
 ## Repository layout
 
@@ -215,6 +217,7 @@ rv-sparsemac/
 |   |-- tb/               Verilog testbenches
 |   |-- mem/              hex weights and golden values for $readmemh
 |   |-- synth/            files used only for synthesis and gate-level simulation
+|   |-- fpga/             Nexys A7-100T build: top module, constraints, Vivado and QuestaSim scripts
 |   `-- third_party/      PicoRV32 (git submodule)
 |-- firmware/             C program and custom-instruction header for PicoRV32
 |-- scripts/              write the measured numbers into docs/

@@ -12,8 +12,8 @@ fewer multiply-accumulates (MACs) than a dense one. The catch is that its run
 time then depends on the image, so there is no worst-case guarantee and the run
 time leaks information about the input. This project builds the whole chain,
 from training to RTL to firmware, and adds a hardware cycle budget and a
-constant-time mode: the budget bounds the worst case for 0.04 points of
-accuracy, and the constant-time mode makes the run time the same for every image.
+constant-time mode: the budget bounds the worst case for about 0.3 points
+of accuracy, and the constant-time mode makes the run time the same for every image.
 
 Everything runs in simulation and is checked bit for bit against golden values
 from the integer software model. The complete system is placed and routed for a
@@ -166,6 +166,21 @@ committed models; the budget studies fine-tune further models when they run.
 | fc1 pruned 90%, budget-aware fine-tuning, no budget | 96.85% |
 | fc1 pruned 90%, budget-aware fine-tuning, budget 1,000 cycles | 96.81% |
 
+These models were not all trained for the same number of epochs. With equal training
+(21 more epochs from the baseline, integer arithmetic, mean of three seeds,
+[docs/dense_baseline.md](docs/dense_baseline.md)):
+
+| Model | Accuracy |
+|---|---|
+| Dense | 97.48% |
+| fc1 pruned 80% | 97.21% |
+| fc1 pruned 90% | 97.03% |
+| fc1 pruned 90%, budget-aware, budget 1,000 cycles | 96.74% |
+
+So pruning to 90% costs 0.45 points and the budget another 0.29. Only 0.11 of the
+0.29 come from the cut itself, the rest from the budget-aware training. With the
+budget switched off, that model reaches 96.85%.
+
 ### Work per image (100 test images)
 
 | Method | MACs per image | Reduction |
@@ -201,6 +216,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/results.md](docs/results.md) | Every measured number (written by `make report`) |
 | [docs/budget_study.md](docs/budget_study.md) | Seeds, fixed-worst-case alternatives and the timing leak |
 | [docs/order_study.md](docs/order_study.md) | What the input order and counting in cycles bring, at the same worst case |
+| [docs/dense_baseline.md](docs/dense_baseline.md) | Dense and pruned models with the same number of epochs |
 | [docs/budget_pareto.md](docs/budget_pareto.md) | Pruning and the budget together; how the hardware model was chosen |
 | [docs/fashion_pareto.md](docs/fashion_pareto.md) | The same study on Fashion-MNIST |
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |

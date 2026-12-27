@@ -48,9 +48,9 @@ Lesson: fc2 is small and sensitive. Keep it dense and prune fc1.
 | 90% | 59.73% | 95.67% | 95.73% |
 
 Note: the 70% model scores higher than the 96.82% baseline. Part of this comes
-from the extra 5 epochs of training, not from pruning. A fair comparison would
-also fine-tune the baseline for 5 epochs; that run has not been done
-(docs/roadmap.md).
+from the extra 5 epochs of training, not from pruning. With the same
+5 extra epochs the dense network reaches 97.25% (integer arithmetic, mean of three
+seeds, [dense_baseline.md](dense_baseline.md)), so pruning does not improve the accuracy.
 
 ## Integer-only pipeline (80% pruned model)
 
@@ -187,7 +187,7 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | 7,522 | 6,581 | 7,108 |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | 2,706 | 3,233 |
 
-- The budget costs 0.04 points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model 0.04 points of accuracy. It cuts the slowest possible input from
   5,898 to 1,356 cycles (4.3x) and the average from 1,319 to 1,274 cycles.
   Every run with the budget stayed below the bound of 1,800 cycles checked by the testbench.
 - Layer 1 alone, on all 10,000 images (no simulation): average 923 cycles and maximum 1,893 without a
@@ -230,7 +230,7 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | 8,476 | 7,289 | 7,958 |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | 3,414 | 4,083 |
 
-- The budget costs 0.25 points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model 0.25 points of accuracy. It cuts the slowest possible input from
   6,116 to 2,250 cycles (2.7x) and the average from 2,273 to 1,982 cycles.
   Every run with the budget stayed below the bound of 2,650 cycles checked by the testbench.
 - Layer 1 alone, on all 10,000 images (no simulation): average 1,837 cycles and maximum 5,048 without a

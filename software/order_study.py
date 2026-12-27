@@ -6,7 +6,9 @@ first N nonzero pixels in raster order (docs/related_work.md). This script
 compares such rules with the budget of this project, on the same network, at
 the same guaranteed worst case W for layer 1:
 
-  order   raster (pixel 0, 1, 2, ...)  or  most useful pixels first
+  order   raster (pixel 0, 1, 2, ...), most useful pixels first (one fixed
+          order for all images), or the brightest pixels of each image first
+          (this needs a sorter in the hardware)
   limit   clock cycles (the hardware rule)  or  number of nonzero pixels
   model   fine-tuned without the cut  or  with the same cut at random limits
 
@@ -53,7 +55,9 @@ mask0 = (state0['fc1.weight'] != 0).float()
 cycles = L.column_cycles(to_int(state0, Xtr[:10000])[0])
 ONE = np.ones(784, dtype=np.int64)
 ORDERS = {'raster': np.arange(784),
+          'brightest first, sorted per image': None,
           'most useful first': np.loadtxt(MODELS_DIR / 'budget_order.txt', dtype=np.int64)}
+Xte_sorted = np.argsort(-Xte, axis=1, kind='stable')
 
 
 def pixel_limit(W, cost):
@@ -61,30 +65,34 @@ def pixel_limit(W, cost):
     return int((np.cumsum(np.sort(cost)[::-1]) <= W).sum())
 
 
-def finetune(seed, order=None, cost=None, lo=0, hi=0):
-    """Fine-tune the pruned network with its mask kept. With an order, every
-    image is cut at a random limit between lo and hi (in units of 'cost')."""
+def finetune(seed, cut=False, order=None, cost=None, lo=0, hi=0):
+    """Fine-tune the pruned network with its mask kept. With 'cut', every image
+    is cut at a random limit between lo and hi (in units of 'cost'). Without an
+    order the pixels of every image are visited from the brightest to the darkest."""
     torch.manual_seed(seed)
     model = SimpleNN()
     model.load_state_dict(state0)
     opt = torch.optim.Adam(model.parameters(), lr=5e-4)
     loss_fn = nn.CrossEntropyLoss()
-    if order is not None:
-        perm = torch.from_numpy(order.copy())
-        cost_o = torch.from_numpy(cost[order].astype(np.float32))
+    if cut:
+        cost_t = torch.from_numpy(cost.astype(np.float32))
+        fixed = None if order is None else torch.from_numpy(order.copy())
     model.train()
     for _ in range(EPOCHS):
         shuffle = torch.randperm(Xf.size(0))
         for i in range(0, Xf.size(0), 128):
             idx = shuffle[i:i + 128]
             xb = Xf[idx]
-            if order is not None:
-                xo = xb[:, perm]
-                used = torch.cumsum((xo > 0).float() * cost_o, dim=1)
+            if cut:
+                if fixed is None:
+                    perm = torch.argsort(xb, dim=1, descending=True, stable=True)
+                else:
+                    perm = fixed.expand(xb.size(0), -1)
+                xo = torch.gather(xb, 1, perm)
+                used = torch.cumsum((xo > 0).float() * cost_t[perm], dim=1)
                 limit = torch.empty(xo.size(0), 1).uniform_(lo, hi)
                 limit[torch.rand(xo.size(0), 1) < FULL_SHARE] = float(NOCAP)
-                xb = torch.zeros_like(xo)
-                xb[:, perm] = xo * (used <= limit).float()
+                xb = torch.zeros_like(xo).scatter_(1, perm, xo * (used <= limit).float())
             opt.zero_grad()
             loss_fn(model(xb), Yt[idx]).backward()
             opt.step()
@@ -95,6 +103,7 @@ def finetune(seed, order=None, cost=None, lo=0, hi=0):
 def accuracy(net, order, by_pixels, W):
     """Accuracy (%) when layer 1 may never need more than W cycles."""
     cyc = L.column_cycles(net[0])
+    order = Xte_sorted if order is None else order
     if by_pixels:
         Xk, _ = L.truncate(Xte, order, ONE, pixel_limit(W, cyc))
     else:
@@ -109,9 +118,9 @@ for by_pixels in (True, False):
     for name, order in ORDERS.items():
         print(f'... {"pixel" if by_pixels else "cycle"} limit, {name}', flush=True)
         if by_pixels:
-            args = (order, ONE, pixel_limit(TRAIN_LO, cycles), pixel_limit(TRAIN_HI, cycles) + 1)
+            args = (True, order, ONE, pixel_limit(TRAIN_LO, cycles), pixel_limit(TRAIN_HI, cycles) + 1)
         else:
-            args = (order, cycles, TRAIN_LO, TRAIN_HI)
+            args = (True, order, cycles, TRAIN_LO, TRAIN_HI)
         tuned = [finetune(s, *args) for s in SEEDS]
         for label, nets in (('no', plain), ('yes', tuned)):
             cells, spread = [], 0.0
@@ -138,9 +147,10 @@ lines += ['',
           f'The pixel limits that guarantee these worst cases are {ns} nonzero pixels',
           '(model before fine-tuning). They are low because a pixel limit has to assume the most',
           'expensive pixels, while the cycle limit counts what each pixel really costs.', '',
-          'The first row with "yes" is the rule of a fixed number of pixels in raster order, as in',
-          'SparsePixels ([related_work.md](related_work.md)), applied to this network. The last row is',
-          'the budget of this project. Largest spread: largest difference between two seeds in the row,',
-          'in points.']
+          'A fixed number of pixels in raster order is the rule of SparsePixels, a fixed number of the',
+          'largest values of each input is the rule of PeakEngine ([related_work.md](related_work.md)),',
+          'both applied to this network. Finding the largest values needs a sorter or a heap in the',
+          'hardware, whose cycles are not counted here. The last row is the budget of this project, with',
+          'one fixed order. Largest spread: largest difference between two seeds in the row, in points.']
 OUT.write_text('\n'.join(lines) + '\n')
 print(f'\nwritten: {OUT}')

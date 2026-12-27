@@ -330,6 +330,12 @@ budget bounds the worst case. `software/budget_pareto.py` combines them
 pruned model with a budget of 1,000 cycles: 96.81 % accuracy against 96.85 %
 without a budget, 857 layer-1 cycles on average, never more than 1,000.
 
+That comparison uses one model with the budget on and off. The budget-aware
+training itself also costs something. Against a 90 % pruned model with the same
+number of epochs and no budget-aware training, the full price is 0.29 points
+(97.03 % against 96.74 %, mean of three seeds,
+[dense_baseline.md](dense_baseline.md)).
+
 `software/budget_study.py` ([budget_study.md](budget_study.md)) compares the
 budget with two other ways to guarantee the same worst case, for the 80 %
 model: pruning more (93.1 % at 1,700 cycles) and keeping a fixed subset of
@@ -376,6 +382,7 @@ logic, timing is checked by `make synth-timing`.
   prints an error (a check at the end of `sparse_mlp_zs.v`).
 - The model and budget were chosen by looking at test-set accuracy of several
   configurations, which is slightly optimistic. The combined experiment used one
-  random seed per sparsity and twice as many fine-tuning epochs as the plain models.
+  random seed per sparsity and twice as many fine-tuning epochs as the plain models;
+  [dense_baseline.md](dense_baseline.md) repeats it with equal epochs and three seeds.
 - Two datasets (MNIST and Fashion-MNIST), both small grey-scale images and the
   same small network. Other kinds of data are not tested.

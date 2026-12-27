@@ -140,7 +140,7 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | {f(S['all'] / n)} | {f(pb['all'] / n)} | {f(pc['all'] / n)} |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | {f(db['all'] / n)} | {f(dc['all'] / n)} |
 
-- The budget costs {acc_free - acc_bud:.2f} points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model {acc_free - acc_bud:.2f} points of accuracy. It cuts the slowest possible input from
   {f(w_free)} to {f(w_bud)} cycles ({w_free / w_bud:.1f}x) and the average from {f(f_avg)} to {f(b_avg)} cycles.
   Every run with the budget stayed below the bound of {f(bound)} cycles checked by the testbench.
 - Layer 1 alone, on all 10,000 images (no simulation): average {f(l1_avg)} cycles and maximum {f(l1_max)} without a

@@ -1,6 +1,6 @@
 # Runs the checks that need no PyTorch on every push and pull request:
-# the hex-file check, the accelerator testbenches (the budget ones need PyTorch
-# and the MNIST download, so they are not run here), the RISC-V system
+# the hex-file check, the accelerator testbenches (the ones with the trained budget
+# models need PyTorch and the MNIST download, so they are not run here), the RISC-V system
 # simulation and the ECP5 synthesis. A testbench that fails exits with code 1, so the run fails.
 name: ci
 

@@ -10,7 +10,7 @@ The hardware visits its inputs in the order 0, 1, 2, ... So the order is built
 into the exported files: input k of the exported network is pixel order[k] of
 the picture. The weight columns AND the test images are stored in that order.
 Whoever loads a picture into the accelerator must send pixel order[k] as
-input number k (hardware/mem_budget style files already are in that order).
+input number k. The file test_images.hex already is in that order.
 
 Output folder: build/budget_mem/ (same file names and formats as hardware/mem/,
 written by the same code path as the edge model), plus

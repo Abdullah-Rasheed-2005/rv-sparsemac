@@ -32,7 +32,7 @@ for j in nonzero inputs:             <- zero pixels / zero hidden values never a
 ```
 
 Every cycle now does one useful multiply-accumulate. The price: all 64 sums of
-layer 1 are alive at the same time (a 64 x 32-bit register array), and the
+layer 1 are alive at the same time (a 64 x 32-bit memory), and the
 weights must be stored by column.
 
 ## 2. Weight storage: CSR and CSC
@@ -63,7 +63,7 @@ builds the same kind of list from the nonzero hidden values.
 ### 3.2 Pipeline
 
 ```
- list RAM        pointer ROM        column ROMs          register file
+ list RAM        pointer ROM        column ROMs          accumulator RAM
 +----------+    +-----------+      +-----------+        +--------------+
 | (j, a)   | -> | ptr[j]    | ->   | (row, w)  |  ->    | acc[row] +=  |
 | entry k  |    | ptr[j+1]  |      | entry e   |        |   a * w      |
@@ -238,7 +238,8 @@ The testbench independently compares everything the firmware reports with
   image from RAM itself: `SMAC.RUNM`, section 5.5.
 - These are simulation cycle counts, not FPGA timing and not energy. The design
   synthesizes for a Lattice ECP5 with its memories in block RAM
-  ([synthesis.md](synthesis.md), `make synth`); it has not been run on a board.
+  ([synthesis.md](synthesis.md), `make synth`) and is placed and routed for the
+  Artix-7 of the Nexys A7-100T ([fpga.md](fpga.md)). It has not run on a board.
 
 ### 5.5 The accelerator loads the image itself (`SMAC.RUNM`)
 
@@ -347,6 +348,7 @@ about 0.1 point at most.
 | Test | What it proves |
 |---|---|
 | `make sim-zs-budget` | budget off: unchanged results. Budget on: 100 images bit-exact against golden values computed by `budget_lib.py`, every run below budget + 800 cycles, stress images (all zero, all 255, single pixels, random densities) against a reference model. Constant time: every image takes exactly the same number of cycles |
+| `make sim-zs-worst` | the same testbench with an artificial network whose hidden values and fc2 weights are all nonzero, so layer 2 needs all of its 640 cycles in every run. Budgets from 1 to 65,535: every run stays below budget + 800, and constant time is exactly budget + 801 |
 | `make sim-pcpi` | `SMAC.CFG` handshake, two different images take the same `SMAC.CYC` in constant time, and results are back to normal after `SMAC.CFG 0` |
 | `make sim-soc-budget` | PicoRV32 sets the budget with `SMAC.CFG`; five passes (no budget, budget and constant time with `SMAC.LDW`; budget and constant time with `SMAC.RUNM`) match the golden values |
 | `make sim-gate` | the same test as `sim-zs-budget` on the **netlist after synthesis** for the ECP5 (LUTs, flip-flops, block RAMs), with 5 golden images, 9 stress images and 7 constant-time runs: same logits, same cycle counts |
@@ -374,7 +376,8 @@ logic, timing is checked by `make synth-timing`.
 - `out_valid` pulses still come at a data-dependent time in constant-time mode;
   only `done` (and therefore the end of `SMAC.RUN`) is constant. Power and
   electromagnetic side channels are not addressed.
-- `PAD = 800` is a safe value for this network size, not a tight one. If a
+- `PAD = 800` is a safe value for this network size, not a tight one: the worst
+  run of `make sim-zs-worst` needs 726 cycles more than its budget. If a
   larger network ever needed more than `PAD` cycles after layer 1, `done` would
   come late and the run time would depend on the image again. This is not
   silent: `SMAC.CYC` would then be above budget + PAD + 1 (after `SMAC.RUN`;

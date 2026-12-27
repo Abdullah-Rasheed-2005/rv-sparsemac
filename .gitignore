@@ -4,7 +4,7 @@ __pycache__/
 *.pyc
 
 # Downloaded dataset (MNIST is downloaded automatically)
-data/
+/data
 
 # Simulation output
 *.vcd

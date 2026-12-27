@@ -4,7 +4,7 @@ SHELL := /bin/bash
 PY ?= venv/bin/python
 
 .PHONY: help venv train evaluate inspect sweep-both sweep-fc1 finetune export verify export-sparse \
-        sim-mac sim-sparse sim-mlp sim-dense sim-zs sim-zs-edge sim-zs-budget sim-zs-fashion \
+        sim-mac sim-sparse sim-mlp sim-dense sim-zs sim-zs-edge sim-zs-budget sim-zs-worst sim-zs-fashion \
         fw sim-pcpi sim-soc sim-soc-ws sim-soc-budget sim-soc-fashion \
         synth synth-timing sim-gate fpga-mem sim-fpga sim-fpga-full test report clean
 
@@ -28,6 +28,7 @@ help:
 	@echo "  sim-dense       the same engine fed every weight (measured dense baseline)"
 	@echo "  sim-zs          whole network, skips zero weights and zero activations + stress tests"
 	@echo "  sim-zs-edge     sim-zs on an artificial network with ties, saturation, empty columns"
+	@echo "  sim-zs-worst    the time bound with an artificial network that has the most work after layer 1"
 	@echo "  sim-zs-budget   hard layer-1 cycle budget and constant time (budget-aware model) [torch]"
 	@echo "  sim-zs-fashion  the same with the Fashion-MNIST model (same hardware) [torch]"
 	@echo ""
@@ -127,6 +128,13 @@ sim-zs-budget:
 	iverilog -o build/sim_zs_budget hardware/tb/tb_zs_budget.v hardware/rtl/sparse_mlp_zs.v
 	vvp build/sim_zs_budget
 
+# The time bound with an artificial network that needs the most time after layer 1, for several budgets.
+WORST_BUDGETS ?= 1 5 200 1000 3000 65535
+sim-zs-worst:
+	mkdir -p build
+	iverilog -DMEMDIR='"build/worst_mem"' -o build/sim_zs_worst hardware/tb/tb_zs_budget.v hardware/rtl/sparse_mlp_zs.v
+	set -e; for b in $(WORST_BUDGETS); do $(PY) software/make_worst_model.py $$b; vvp build/sim_zs_worst; done
+
 # The same hardware with the Fashion-MNIST model (models/fashion_fc1_<S>.pth, software/fashion_pareto.py).
 FASHION_BUDGET ?= 1850
 FASHION_SPARSITY ?= 90
@@ -219,6 +227,7 @@ test:
 	$(MAKE) --no-print-directory sim-dense
 	$(MAKE) --no-print-directory sim-zs
 	$(MAKE) --no-print-directory sim-zs-edge
+	$(MAKE) --no-print-directory sim-zs-worst
 	$(MAKE) --no-print-directory sim-pcpi
 	$(MAKE) --no-print-directory sim-soc
 	$(MAKE) --no-print-directory sim-fpga

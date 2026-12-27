@@ -22,8 +22,7 @@ not run on the board yet.
 
 ## Key results
 
-Cycle counts come from RTL simulation of 100 MNIST test images (the worst
-cases from an image with every pixel at 255), accuracies from all 10,000 test
+Cycle counts come from RTL simulation of 100 MNIST test images, accuracies from all 10,000 test
 images. The simulation numbers are reproduced by `make report`
 ([docs/results.md](docs/results.md)), the ECP5 numbers by `make synth` and
 `make synth-timing` ([docs/synthesis.md](docs/synthesis.md)), the Artix-7 numbers
@@ -37,7 +36,8 @@ model.
 | Accelerator cycles per image (zero weights and zero activations skipped) | 2,163 |
 | Same network, only zero weights skipped / nothing skipped | 11,030 / 51,186 |
 | Speed-up over the same algorithm in C on PicoRV32 (whole loop / compute only) | 19.6x / 75.6x |
-| Worst-case accelerator cycles without / with the layer-1 budget (all-255 image) | 5,898 / 1,356 |
+| Accelerator cycles with every pixel at 255, without / with the layer-1 budget | 5,898 / 1,356 |
+| Limit that the hardware guarantees for every image with the budget | 1,800 cycles (slowest of 100 test images: 1,532) |
 | Accuracy without / with the budget (90% pruned model) | 96.85% / 96.81% |
 | Constant-time mode | 1,801 cycles for every image |
 | Fashion-MNIST on the same hardware, without / with a budget | 86.27% / 86.02% |
@@ -115,8 +115,9 @@ make test
 ```
 
 `make test` runs the checks that need neither PyTorch nor the MNIST download:
-the hex-file check, the accelerator testbenches (all except the budget ones)
-and the full RISC-V system simulation (about 10 minutes, most of it `sim-soc`). Each testbench ends with a
+the hex-file check, the accelerator testbenches (all except the two that use the
+trained budget models), the board design with 3 images and the full RISC-V system
+simulation (about 10 minutes, most of it `sim-soc`). Each testbench ends with a
 `PASS:` line, and a failing one stops `make` with exit code 1. The same checks
 run on GitHub for every push.
 
@@ -137,6 +138,7 @@ make verify          # check the hex files against the golden values
 # accelerator alone
 make sim-zs          # zero-skipping accelerator, 100 golden images + stress tests
 make sim-zs-budget   # cycle budget and constant time
+make sim-zs-worst    # the time limit with an artificial worst-case network
 make sim-dense       # the same engine with nothing skipped (dense baseline)
 
 # RISC-V system
@@ -155,6 +157,10 @@ make report          # run all simulations and rewrite docs/results.md (about an
 `train_baseline.py` uses no fixed seed, so retraining gives a slightly
 different baseline. The hardware results and the accuracy tables come from the
 committed models; the budget studies fine-tune further models when they run.
+The studies use fixed seeds, but PyTorch does not give the same bits on every
+computer. In one repeat on another machine most MNIST numbers were identical (the
+largest change was 0.4 points, at a budget of 400 cycles), and the Fashion-MNIST
+accuracies moved by up to 0.9 points.
 `make synth` alone rewrites docs/synthesis.md without the clock frequency; run
 `make synth-timing` (needs nextpnr-ecp5) to measure it again.
 
@@ -224,7 +230,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | The network, the integer pipeline and the hex export |
 | [docs/hardware.md](docs/hardware.md) | The accelerator step by step, custom instructions, memory map, run-time budget, verification |
-| [docs/results.md](docs/results.md) | Every measured number (written by `make report`) |
+| [docs/results.md](docs/results.md) | Every measured number (the hardware part is written by `make report`) |
 | [docs/budget_study.md](docs/budget_study.md) | Seeds, fixed-worst-case alternatives and the timing leak |
 | [docs/order_study.md](docs/order_study.md) | What the input order and counting in cycles bring, at the same worst case |
 | [docs/dense_baseline.md](docs/dense_baseline.md) | Dense and pruned models with the same number of epochs |
@@ -233,7 +239,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
 | [docs/fpga.md](docs/fpga.md) | Vivado and QuestaSim results: timing, critical path, resources, power estimate |
 | [docs/related_work.md](docs/related_work.md) | Earlier papers, and what this project adds to them |
-| [docs/images/](docs/images) | Figures, drawn by `software/plot_results.py` from the tables in docs/ |
+| [docs/images/](docs/images) | Figures, drawn by `software/plot_results.py` from the tables in docs/, and a QuestaSim screenshot |
 | [paper/](paper) | Draft of a paper in the IEEE format |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |

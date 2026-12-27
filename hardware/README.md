@@ -28,7 +28,8 @@ design works is explained in [../docs/hardware.md](../docs/hardware.md).
 
 ## Testbenches
 
-Run every command from the repository root. Each testbench prints a `PASS:`
+Run every command from the repository root, inside the Python environment of `make venv`
+(or add `PY=python3` to use the Python of the system, which then needs numpy). Each testbench prints a `PASS:`
 line at the end; a failure prints `FAILED:` and ends the simulation with exit
 code 1, so `make` stops.
 
@@ -41,6 +42,7 @@ code 1, so `make` stops.
 | `make sim-zs` | `tb_sparse_mlp_zs.v` | 100 golden images and 24 stress images against a reference model |
 | `make sim-zs-edge` | `tb_sparse_mlp_zs.v` | an artificial network with ties, saturation, an empty neuron and empty columns |
 | `make sim-zs-budget` | `tb_zs_budget.v` | cycle budget bit-exact against `software/budget_lib.py`, time bound, constant time |
+| `make sim-zs-worst` | `tb_zs_budget.v` | the time bound with an artificial network that has the most work after layer 1, for six budgets |
 | `make sim-zs-fashion` | `tb_zs_budget.v` | the same with the Fashion-MNIST model |
 | `make sim-gate` | `tb_zs_budget.v` with `-DGATE` | the same checks on the synthesized ECP5 netlist |
 | `make sim-pcpi` | `tb_sparsemac_pcpi.v` | the PCPI handshake, foreign instructions, every custom instruction, without a CPU |
@@ -51,8 +53,8 @@ code 1, so `make` stops.
 | `make sim-fpga` | `fpga/tb/tb_nexys_a7.v` | the board design runs 3 images, checked through the board pins |
 | `make sim-fpga-full` | `fpga/tb/tb_nexys_a7.v` | the board design runs the complete firmware |
 
-`make test` runs the ones that need no PyTorch (all except the budget and
-Fashion testbenches, `sim-soc-ws` and `sim-fpga-full`). Each run ends with a PASS line, for example:
+`make test` runs the ones that need no PyTorch (all except `sim-zs-budget`,
+`sim-soc-budget`, the Fashion testbenches, `sim-gate`, `sim-soc-ws` and `sim-fpga-full`). Each run ends with a PASS line, for example:
 
 ```
 PASS: all MAC tests passed (acc=...)

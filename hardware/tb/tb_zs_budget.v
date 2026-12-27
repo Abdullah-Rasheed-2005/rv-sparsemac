@@ -330,7 +330,10 @@ module tb_zs_budget;
         const_time = 1'b0;
         $display("--- constant time ---");
         $display("every one of %0d images (%0d test images, all zero, all 255): %0d cycles", NCT + 2, NCT, ct_cyc);
-        if (ct_cyc != B + PAD + 1) $display("note: expected budget + PAD + 1 = %0d", B + PAD + 1);
+        if (ct_cyc != B + PAD + 1) begin
+            ct_err = ct_err + 1;
+            $display("FAIL const time: expected budget + PAD + 1 = %0d", B + PAD + 1);
+        end
 
         if (errors == 0 && stress_err == 0 && time_err == 0 && ct_err == 0)
             $display("PASS: sparse_mlp_zs budget matched golden values, the reference model, the time bound and constant time");

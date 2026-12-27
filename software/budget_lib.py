@@ -1,16 +1,21 @@
 """
-budget_lib.py - Integer inference with a hard MAC budget on layer 1
-===================================================================
+budget_lib.py - Integer inference with a hard budget on layer 1
+===============================================================
 The zero-skipping accelerator (hardware/rtl/sparse_mlp_zs.v) needs one clock
 per (nonzero pixel, nonzero weight) pair. Its run time therefore depends on the
 image. This file models a BUDGETED version of layer 1:
 
     visit the pixels in a given ORDER
-    a nonzero pixel j costs nnz[j] MACs (the nonzero weights of its column)
+    a nonzero pixel j costs max(nnz[j], 3) clock cycles (nnz[j] = the nonzero
+    weights of its column; the hardware needs at least 3 cycles per column)
     a column is processed only if it still fits into the budget;
     the first column that does not fit ends layer 1 (the rest is dropped)
 
 Layer 2 is small (at most 640 MACs) and is always run completely.
+
+The first study (budget_experiment.py) counted MACs, without the minimum of 3. So
+the functions below take the cost per pixel as an argument: column_cycles is what
+the hardware does, column_cost is the count in MACs.
 
 Everything here is plain numpy and exact integer arithmetic, so the numbers are
 the ones a hardware implementation of the same rule would produce.
@@ -34,7 +39,7 @@ def column_cycles(W1):
 
 
 def order_raster(W1):
-    """The order used today: pixel 0, 1, 2, ..., 783."""
+    """The normal reading order of the picture: pixel 0, 1, 2, ..., 783."""
     return np.arange(W1.shape[1])
 
 
@@ -54,10 +59,10 @@ def truncate(X, order, cost, budget):
 
     X      : (N, 784) integer pixels
     order  : (784,) the SAME order for every image, or (N, 784) one order per image
-    cost   : (784,) MACs per nonzero pixel
+    cost   : (784,) cost per nonzero pixel, from column_cycles or column_cost
     budget : one number, or (N,) one budget per image
     Returns (X_kept, used): the images with the dropped pixels set to 0, and the
-    MACs really used per image.
+    cost really used per image.
     """
     X = np.asarray(X, dtype=np.int64)
     N = X.shape[0]

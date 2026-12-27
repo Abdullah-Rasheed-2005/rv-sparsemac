@@ -136,15 +136,17 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Accuracy, 10,000 images | {acc_free:.2f}% | {acc_bud:.2f}% | {acc_bud:.2f}% |
 | Accelerator cycles per image, average | {f(f_avg)} | {f(b_avg)} | {f(ct)} |
 | Accelerator cycles, slowest of the 100 test images | {f(f_max)} | {f(b_max)} | {f(ct)} |
-| Accelerator cycles, all-255 image (slowest possible input) | {f(w_free)} | {f(w_bud)} | {f(ct)} |
+| Accelerator cycles, all-255 image (most work in layer 1) | {f(w_free)} | {f(w_bud)} | {f(ct)} |
+| Guaranteed limit for every image (budget + 800) | none | {f(bound)} | {f(ct)} |
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | {f(S['all'] / n)} | {f(pb['all'] / n)} | {f(pc['all'] / n)} |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | {f(db['all'] / n)} | {f(dc['all'] / n)} |
 
-- Switching the budget on costs this model {acc_free - acc_bud:.2f} points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model {acc_free - acc_bud:.2f} points of accuracy. It cuts the all-255 image from
   {f(w_free)} to {f(w_bud)} cycles ({w_free / w_bud:.1f}x) and the average from {f(f_avg)} to {f(b_avg)} cycles.
-  Every run with the budget stayed below the bound of {f(bound)} cycles checked by the testbench.
+  The guarantee is the limit of {f(bound)} cycles, and the testbench checks it in every run. With the budget the
+  all-255 image is not the slowest one: it fills the budget too, but other images have more work in layer 2.
 - Layer 1 alone, on all 10,000 images (no simulation): average {f(l1_avg)} cycles and maximum {f(l1_max)} without a
-  budget, {f(l1_worst)} for the slowest possible input; average {f(l1_bavg)} and maximum {f(B)} with the budget.
+  budget, {f(l1_worst)} for the all-255 image; average {f(l1_bavg)} and maximum {f(B)} with the budget.
 - The budget changes the logits of {cut} of the 100 test images. All logits match the golden values of
   `software/budget_lib.py` bit for bit, so the accuracy claim and the hardware use the same rule.
 - Constant time: all images, an all-zero and an all-255 image finish after exactly {f(ct)} accelerator cycles.

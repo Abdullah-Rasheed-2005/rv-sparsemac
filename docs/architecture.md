@@ -75,7 +75,8 @@ the accelerator reads RAM as a second bus master. Details are in
 
 Status: everything in this section is built and simulated (RTL simulation with
 PicoRV32). The co-processor (`sparsemac_pcpi.v` with the accelerator) is
-synthesized for a Lattice ECP5 ([synthesis.md](synthesis.md)), and the
+synthesized for a Lattice ECP5 ([synthesis.md](synthesis.md)), the complete
+system is placed and routed for the Nexys A7-100T ([fpga.md](fpga.md)), and the
 accelerator alone is checked again as a gate-level netlist (`make sim-gate`).
 It has not run on an FPGA board yet.
 

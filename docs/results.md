@@ -183,15 +183,17 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Accuracy, 10,000 images | 96.85% | 96.81% | 96.81% |
 | Accelerator cycles per image, average | 1,319 | 1,274 | 1,801 |
 | Accelerator cycles, slowest of the 100 test images | 2,041 | 1,532 | 1,801 |
-| Accelerator cycles, all-255 image (slowest possible input) | 5,898 | 1,356 | 1,801 |
+| Accelerator cycles, all-255 image (most work in layer 1) | 5,898 | 1,356 | 1,801 |
+| Guaranteed limit for every image (budget + 800) | none | 1,800 | 1,801 |
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | 7,522 | 6,581 | 7,108 |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | 2,706 | 3,233 |
 
-- Switching the budget on costs this model 0.04 points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model 0.04 points of accuracy. It cuts the all-255 image from
   5,898 to 1,356 cycles (4.3x) and the average from 1,319 to 1,274 cycles.
-  Every run with the budget stayed below the bound of 1,800 cycles checked by the testbench.
+  The guarantee is the limit of 1,800 cycles, and the testbench checks it in every run. With the budget the
+  all-255 image is not the slowest one: it fills the budget too, but other images have more work in layer 2.
 - Layer 1 alone, on all 10,000 images (no simulation): average 923 cycles and maximum 1,893 without a
-  budget, 5,483 for the slowest possible input; average 857 and maximum 1,000 with the budget.
+  budget, 5,483 for the all-255 image; average 857 and maximum 1,000 with the budget.
 - The budget changes the logits of 26 of the 100 test images. All logits match the golden values of
   `software/budget_lib.py` bit for bit, so the accuracy claim and the hardware use the same rule.
 - Constant time: all images, an all-zero and an all-255 image finish after exactly 1,801 accelerator cycles.
@@ -226,15 +228,17 @@ the same rule as the hardware; the cycle counts are RTL simulation of 100 test i
 | Accuracy, 10,000 images | 86.27% | 86.02% | 86.02% |
 | Accelerator cycles per image, average | 2,273 | 1,982 | 2,651 |
 | Accelerator cycles, slowest of the 100 test images | 4,033 | 2,370 | 2,651 |
-| Accelerator cycles, all-255 image (slowest possible input) | 6,116 | 2,250 | 2,651 |
+| Accelerator cycles, all-255 image (most work in layer 1) | 6,116 | 2,250 | 2,651 |
+| Guaranteed limit for every image (budget + 800) | none | 2,650 | 2,651 |
 | Whole loop on PicoRV32, pixels sent with `SMAC.LDW` | 8,476 | 7,289 | 7,958 |
 | Whole loop on PicoRV32, image fetched by the accelerator (`SMAC.RUNM`) | - | 3,414 | 4,083 |
 
-- Switching the budget on costs this model 0.25 points of accuracy. It cuts the slowest possible input from
+- Switching the budget on costs this model 0.25 points of accuracy. It cuts the all-255 image from
   6,116 to 2,250 cycles (2.7x) and the average from 2,273 to 1,982 cycles.
-  Every run with the budget stayed below the bound of 2,650 cycles checked by the testbench.
+  The guarantee is the limit of 2,650 cycles, and the testbench checks it in every run. With the budget the
+  all-255 image is not the slowest one: it fills the budget too, but other images have more work in layer 2.
 - Layer 1 alone, on all 10,000 images (no simulation): average 1,837 cycles and maximum 5,048 without a
-  budget, 5,755 for the slowest possible input; average 1,571 and maximum 1,850 with the budget.
+  budget, 5,755 for the all-255 image; average 1,571 and maximum 1,850 with the budget.
 - The budget changes the logits of 26 of the 100 test images. All logits match the golden values of
   `software/budget_lib.py` bit for bit, so the accuracy claim and the hardware use the same rule.
 - Constant time: all images, an all-zero and an all-255 image finish after exactly 2,651 accelerator cycles.

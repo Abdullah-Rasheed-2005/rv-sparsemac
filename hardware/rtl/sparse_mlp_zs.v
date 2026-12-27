@@ -106,7 +106,8 @@ module sparse_mlp_zs #(
     parameter FC2_ROW  = "hardware/mem/fc2_csc_row.hex",
     parameter FC2_VAL  = "hardware/mem/fc2_csc_val.hex",
     parameter FC2_BIAS = "hardware/mem/fc2_bias.hex",
-    parameter SHIFT_FILE = "hardware/mem/hidden_shift.hex"
+    parameter SHIFT_FILE = "hardware/mem/hidden_shift.hex",
+    parameter HIDDEN_SHIFT = -1     // right shift of the hidden values; -1 = read it from SHIFT_FILE
 ) (
     input  wire                 clk,
     input  wire                 rst,
@@ -143,8 +144,6 @@ module sparse_mlp_zs #(
     reg [7:0]  cval2 [0:DEPTH2-1];
     reg [31:0] bias2 [0:9];
 
-    reg [7:0]  shift_rom [0:0];
-
 `ifdef SYNTHESIS
     // Synthesis: plain $readmemh, the tool fills as many words as the file has.
     initial begin
@@ -156,7 +155,6 @@ module sparse_mlp_zs #(
         $readmemh(FC2_ROW,  crow2);
         $readmemh(FC2_VAL,  cval2);
         $readmemh(FC2_BIAS, bias2);
-        $readmemh(SHIFT_FILE, shift_rom);
     end
 `else
     // Simulation: read exactly as many words as the pointer files announce, and check the sizes.
@@ -175,12 +173,31 @@ module sparse_mlp_zs #(
         $readmemh(FC2_ROW,  crow2, 0, n2 - 1);
         $readmemh(FC2_VAL,  cval2, 0, n2 - 1);
         $readmemh(FC2_BIAS, bias2, 0, 9);
-
-        $readmemh(SHIFT_FILE, shift_rom, 0, 0);
     end
 `endif
 
-    wire [4:0] shift = shift_rom[0][4:0];
+    // The hidden shift is a single number. Vivado does not load it with $readmemh: a
+    // memory that is only read at a fixed address is not a memory for that tool, and the
+    // shift would silently be 0. So the FPGA build passes the number as a parameter.
+    wire [4:0] shift;
+    generate
+        if (HIDDEN_SHIFT >= 0) begin : g_shift_param
+            localparam [4:0] SHIFT = HIDDEN_SHIFT;
+            assign shift = SHIFT;
+`ifndef SYNTHESIS
+            reg [7:0] shift_file [0:0];
+            initial begin
+                $readmemh(SHIFT_FILE, shift_file);
+                if (shift_file[0] !== HIDDEN_SHIFT)
+                    $display("ERROR: sparse_mlp_zs: HIDDEN_SHIFT is %0d, the file says %0d", HIDDEN_SHIFT, shift_file[0]);
+            end
+`endif
+        end else begin : g_shift_file
+            reg [7:0] shift_rom [0:0];
+            initial $readmemh(SHIFT_FILE, shift_rom);
+            assign shift = shift_rom[0][4:0];
+        end
+    endgenerate
 
     // ---------------- RAMs and registers ----------------
     // nonzero-input list: (position, value) pairs. First the pixels of the

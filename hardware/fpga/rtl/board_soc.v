@@ -24,6 +24,11 @@
 `ifndef MEMDIR
   `define MEMDIR "hardware/fpga/mem"
 `endif
+// The number in mem/hidden_shift.hex, set by the build scripts. With -1 the accelerator
+// reads the file itself, which works in a simulator but not in Vivado.
+`ifndef HIDDEN_SHIFT
+  `define HIDDEN_SHIFT -1
+`endif
 module board_soc #(
     parameter CLKS_PER_BIT = 434
 ) (
@@ -86,7 +91,7 @@ module board_soc #(
         .irq(32'b0)
     );
 
-    sparsemac_pcpi #(.ZERO_SKIP(1), .DIR(`MEMDIR)) accel (
+    sparsemac_pcpi #(.ZERO_SKIP(1), .DIR(`MEMDIR), .HIDDEN_SHIFT(`HIDDEN_SHIFT)) accel (
         .clk(clk), .resetn(resetn),
         .pcpi_valid(pcpi_valid), .pcpi_insn(pcpi_insn),
         .pcpi_rs1(pcpi_rs1), .pcpi_rs2(pcpi_rs2),

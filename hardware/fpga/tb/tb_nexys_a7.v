@@ -11,6 +11,9 @@
 //
 // The macro RTL_SIM makes the serial port fast (4 clocks per bit) to save time. A
 // netlist has the real speed built in, so there the macro must not be set.
+//
+// The macro NO_FINISH leaves out the $finish after a PASS. The Vivado window hangs on
+// $finish (it tries to open a source file), so vivado/sim.tcl runs for a fixed time.
 `timescale 1ns/1ps
 `ifndef STOP_IMAGES
   `define STOP_IMAGES 3
@@ -69,7 +72,9 @@ module tb_nexys_a7;
                 $display("FAILED: the board design is wrong");
                 $fatal(1, "tb_nexys_a7 failed");
             end
+`ifndef NO_FINISH
             $finish;
+`endif
         end
     endtask
 

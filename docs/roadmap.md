@@ -45,7 +45,8 @@
 - [x] Gate-level simulation of the synthesized accelerator (`make sim-gate`)
 - [x] Continuous integration: `make test` and `make synth` on every push
 - [x] Board design for the Nexys A7-100T with Vivado and QuestaSim scripts, simulated with the complete firmware (`hardware/fpga/`)
-- [ ] Synthesis, implementation and timing with Vivado
+- [x] Synthesis, implementation and timing with Vivado: 50 MHz met (`docs/fpga.md`)
+- [x] Synthesized netlist simulated in Vivado, all testbenches in QuestaSim
 - [ ] Find and shorten the critical path for a higher clock
 - [ ] Run the system on an FPGA board, results over UART, cycle counts compared with simulation
 - [ ] Measure power and energy per inference

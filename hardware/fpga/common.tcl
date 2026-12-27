@@ -16,9 +16,10 @@ lappend board_rtl $root/hardware/rtl/sparsemac_pcpi.v
 lappend board_rtl $root/hardware/rtl/sparse_mlp_zs.v
 lappend board_rtl $root/hardware/third_party/picorv32/picorv32.v
 
-# Writes <dir>/layout.vh: the addresses of firmware/layout.h as Verilog macros, and
-# MEMDIR with the full path of the memory files. With a full path it does not matter
-# in which folder the tool is started.
+# Writes <dir>/layout.vh: the addresses of firmware/layout.h as Verilog macros, MEMDIR
+# with the full path of the memory files, and HIDDEN_SHIFT with the number from
+# mem/hidden_shift.hex. With a full path it does not matter in which folder the tool
+# is started. The reason for HIDDEN_SHIFT is explained in hardware/rtl/sparse_mlp_zs.v.
 proc write_layout {dir} {
     global root
     file mkdir $dir
@@ -33,6 +34,11 @@ proc write_layout {dir} {
     puts $out "`ifndef MEMDIR"
     puts $out "  `define MEMDIR \"$root/hardware/fpga/mem\""
     puts $out "`endif"
+    set f [open $root/hardware/fpga/mem/hidden_shift.hex r]
+    set text [string trim [read $f]]
+    close $f
+    if {[scan $text %x shift] != 1} { error "hidden_shift.hex does not hold a number: $text" }
+    puts $out "`define HIDDEN_SHIFT $shift"
     close $in
     close $out
 }

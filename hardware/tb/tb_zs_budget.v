@@ -344,7 +344,7 @@ module tb_zs_budget;
 
     // Safety net: stop if something hangs
     initial begin
-        #3000000000;
+        repeat (3) #1000000000;      // 3 s in total; one delay of that size does not fit in 32 bits
         $display("FAILED: simulation timeout");
         $fatal(1, "tb_zs_budget timed out");
     end

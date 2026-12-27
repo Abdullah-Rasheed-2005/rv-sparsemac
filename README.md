@@ -16,16 +16,18 @@ constant-time mode: the budget bounds the worst case for 0.04 points of
 accuracy, and the constant-time mode makes the run time the same for every image.
 
 Everything runs in simulation and is checked bit for bit against golden values
-from the integer software model. The design has been synthesized for a Lattice
-ECP5 FPGA but has not run on a board yet.
+from the integer software model. The complete system is placed and routed for a
+Nexys A7-100T board (Xilinx Artix-7) and meets its timing at 50 MHz, but it has
+not run on the board yet.
 
 ## Key results
 
 Cycle counts come from RTL simulation of 100 MNIST test images (the worst
 cases from an image with every pixel at 255), accuracies from all 10,000 test
 images. The simulation numbers are reproduced by `make report`
-([docs/results.md](docs/results.md)), the FPGA numbers by `make synth` and
-`make synth-timing` ([docs/synthesis.md](docs/synthesis.md)). The first three
+([docs/results.md](docs/results.md)), the ECP5 numbers by `make synth` and
+`make synth-timing` ([docs/synthesis.md](docs/synthesis.md)), the Artix-7 numbers
+by the Vivado script ([docs/fpga.md](docs/fpga.md)). The first three
 rows use the 80% pruned model; the budget rows use the 90% pruned, budget-aware
 model.
 
@@ -38,9 +40,11 @@ model.
 | Accuracy without / with the budget (90% pruned model) | 96.85% / 96.81% |
 | Constant-time mode | 1,801 cycles for every image |
 | Fashion-MNIST on the same hardware, without / with a budget | 86.27% / 86.02% |
-| ECP5 resources, whole co-processor | 2,287 LUT4, 709 FF, 21 block RAM, 1 multiplier |
+| ECP5 resources, whole co-processor | 2,265 LUT4, 709 FF, 21 block RAM, 1 multiplier |
 | Cost of the budget and constant-time logic | +64 LUT4, +18 FF, no memory |
-| Clock frequency after place and route (one nextpnr run) | 38 MHz |
+| ECP5 clock frequency after place and route (one nextpnr run) | 38 MHz |
+| Artix-7, whole co-processor (Vivado, placed and routed) | 1,160 LUT, 561 FF, 7 block RAM, no DSP |
+| Artix-7, complete system on the Nexys A7-100T | 50 MHz met, 4.18 ns slack |
 
 The speed-up is quoted against a CPU that also skips zeros. The much larger
 figure against a dense CPU loop is in docs/results.md, but it is not a fair
@@ -198,6 +202,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/budget_pareto.md](docs/budget_pareto.md) | Pruning and the budget together; how the hardware model was chosen |
 | [docs/fashion_pareto.md](docs/fashion_pareto.md) | The same study on Fashion-MNIST |
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
+| [docs/fpga.md](docs/fpga.md) | Vivado and QuestaSim results: timing, critical path, resources, power estimate |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
 | [hardware/fpga/README.md](hardware/fpga/README.md) | Nexys A7-100T build with Vivado, waveforms with QuestaSim |
@@ -226,9 +231,9 @@ rv-sparsemac/
 
 ## Limitations
 
-- Simulation only. The design is synthesized for an ECP5 but has not run on a
-  board, and the 38 MHz clock is one place-and-route run, not a closed design.
-- Energy is not measured.
+- Not on a board yet. The timing is met for the Nexys A7-100T and the synthesized
+  netlist passes in simulation, but no result comes from real hardware.
+- Energy is not measured. The power figure in docs/fpga.md is a tool estimate.
 - One small network (784-64-10) on two datasets. The budget idea is not shown
   on larger networks or convolutions.
 - The hard budget covers layer 1 only. Layer 2 is small and bounded by its own
@@ -239,7 +244,7 @@ rv-sparsemac/
 ## Acknowledgements
 
 - [PicoRV32](https://github.com/YosysHQ/picorv32) by Claire Xenia Wolf (ISC license), used unchanged as a git submodule.
-- Icarus Verilog, Yosys and nextpnr for simulation and synthesis.
+- Icarus Verilog, Yosys and nextpnr for simulation and synthesis; Vivado and QuestaSim for the FPGA build.
 
 ## License
 

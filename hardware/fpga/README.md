@@ -4,8 +4,10 @@ The complete system (PicoRV32, accelerator, RAM, serial port) for the Digilent
 Nexys A7-100T board, with scripts for Vivado and QuestaSim. The scripts are
 written for Vivado 2019.2 and QuestaSim 2024.1 on Windows.
 
-Status: the design passes in simulation with two simulators (Icarus Verilog and
-Verilator). Results from Vivado and from the board are not in the repository yet.
+Status: Vivado 2019.2 builds the design and meets the timing at 50 MHz, and the
+synthesized netlist passes in simulation. All testbenches pass in QuestaSim. The
+numbers are in [../../docs/fpga.md](../../docs/fpga.md). The design has not run on a
+board yet.
 
 ## Idea
 
@@ -71,7 +73,7 @@ source hardware/fpga/vivado/build.tcl
 source hardware/fpga/vivado/sim.tcl
 ```
 
-`build.tcl` stops if a memory file was not read, and prints whether the timing is
+`build.tcl` stops if a memory was not filled, and prints whether the timing is
 met. The reports are in `build/nexys_a7/reports`:
 
 | File | Content |

@@ -67,6 +67,10 @@ foreach line [split $log "\n"] {
     if {[regexp -nocase {(could not|cannot|can't|unable to|failed to) (open|find|read).*\.hex} $line]} {
         error "A memory file was not read: $line"
     }
+    # the same problem in another form: the file exists, but the tool skipped the $readmemh
+    if {[regexp {ignoring malformed \$readmem|does not have driver} $line]} {
+        error "A memory or a net has no value in the netlist: $line"
+    }
 }
 
 # ---------------- implementation and bitstream ----------------

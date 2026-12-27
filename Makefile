@@ -275,7 +275,8 @@ fpga-mem: fw
 
 FPGA_RTL = $(wildcard hardware/fpga/rtl/*.v) hardware/rtl/sparsemac_pcpi.v hardware/rtl/sparse_mlp_zs.v \
            hardware/third_party/picorv32/picorv32.v
-FPGA_DEF = -DGENERIC_CLOCK -DRTL_SIM -DMEMDIR='"hardware/fpga/mem"'
+FPGA_DEF = -DGENERIC_CLOCK -DRTL_SIM -DMEMDIR='"hardware/fpga/mem"' \
+           -DHIDDEN_SHIFT=$$((0x$$(cat hardware/fpga/mem/hidden_shift.hex)))
 sim-fpga: build/layout.vh
 	iverilog -g2012 -Ibuild $(FPGA_DEF) -s tb_nexys_a7 -o build/sim_fpga hardware/fpga/tb/tb_nexys_a7.v $(FPGA_RTL)
 	vvp build/sim_fpga

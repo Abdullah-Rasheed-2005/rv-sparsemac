@@ -71,7 +71,8 @@
 `endif
 module sparsemac_pcpi #(
     parameter ZERO_SKIP = 1,
-    parameter DIR       = `MEMDIR
+    parameter DIR       = `MEMDIR,
+    parameter HIDDEN_SHIFT = -1     // passed to sparse_mlp_zs; -1 = read hidden_shift.hex
 ) (
     input  wire        clk,
     input  wire        resetn,
@@ -124,7 +125,8 @@ module sparsemac_pcpi #(
                 .FC2_ROW   ({DIR, "/fc2_csc_row.hex"}),
                 .FC2_VAL   ({DIR, "/fc2_csc_val.hex"}),
                 .FC2_BIAS  ({DIR, "/fc2_bias.hex"}),
-                .SHIFT_FILE({DIR, "/hidden_shift.hex"})
+                .SHIFT_FILE({DIR, "/hidden_shift.hex"}),
+                .HIDDEN_SHIFT(HIDDEN_SHIFT)
             ) u_nn (
                 .clk(clk), .rst(rst), .start(nn_start),
                 .budget(cfg_budget), .const_time(cfg_ct),

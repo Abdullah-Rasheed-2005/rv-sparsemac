@@ -16,10 +16,14 @@ if {[catch {current_project} name] || $name ne "nexys_a7"} {
 catch { close_sim -quiet }
 
 set fs [get_filesets sim_1]
+# The run time is a little longer than the test needs (0.968 ms and 2.561 ms). The
+# testbench does not call $finish here, because the Vivado window hangs on it.
 if {$sim_mode eq "rtl"} {
-    set_property verilog_define {RTL_SIM=1 STOP_IMAGES=3} $fs
+    set_property verilog_define {RTL_SIM=1 STOP_IMAGES=3 NO_FINISH=1} $fs
+    set sim_time 1000us
 } else {
-    set_property verilog_define {STOP_IMAGES=1} $fs
+    set_property verilog_define {STOP_IMAGES=1 NO_FINISH=1} $fs
+    set sim_time 2700us
 }
 # stop at time 0, so that the waves are added before anything happens
 set_property -name {xsim.simulate.runtime} -value {0ns} -objects $fs
@@ -47,5 +51,5 @@ if {$sim_mode eq "rtl"} {
         }
     }
 }
-run all
+run $sim_time
 unset sim_mode

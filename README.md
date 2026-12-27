@@ -27,7 +27,8 @@ cases from an image with every pixel at 255), accuracies from all 10,000 test
 images. The simulation numbers are reproduced by `make report`
 ([docs/results.md](docs/results.md)), the ECP5 numbers by `make synth` and
 `make synth-timing` ([docs/synthesis.md](docs/synthesis.md)), the Artix-7 numbers
-by the Vivado script ([docs/fpga.md](docs/fpga.md)). The first three
+by the Vivado script ([docs/fpga.md](docs/fpga.md); built before the last timing
+change of the RTL, which is described there). The first three
 rows use the 80% pruned model; the budget rows use the 90% pruned, budget-aware
 model.
 
@@ -40,9 +41,9 @@ model.
 | Accuracy without / with the budget (90% pruned model) | 96.85% / 96.81% |
 | Constant-time mode | 1,801 cycles for every image |
 | Fashion-MNIST on the same hardware, without / with a budget | 86.27% / 86.02% |
-| ECP5 resources, whole co-processor | 2,265 LUT4, 709 FF, 21 block RAM, 1 multiplier |
-| Cost of the budget and constant-time logic | +64 LUT4, +18 FF, no memory |
-| ECP5 clock frequency after place and route (one nextpnr run) | 38 MHz |
+| ECP5 resources, whole co-processor | 2,538 LUT4, 715 FF, 21 block RAM, 1 multiplier |
+| Cost of the budget and constant-time logic | +130 LUT4, +18 FF, no memory |
+| ECP5 clock frequency after place and route (one nextpnr run) | 45 MHz |
 | Artix-7, whole co-processor (Vivado, placed and routed) | 1,160 LUT, 561 FF, 7 block RAM, no DSP |
 | Artix-7, complete system on the Nexys A7-100T | 50 MHz met, 4.18 ns slack |
 

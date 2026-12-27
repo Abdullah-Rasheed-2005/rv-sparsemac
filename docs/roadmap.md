@@ -47,7 +47,9 @@
 - [x] Board design for the Nexys A7-100T with Vivado and QuestaSim scripts, simulated with the complete firmware (`hardware/fpga/`)
 - [x] Synthesis, implementation and timing with Vivado: 50 MHz met (`docs/fpga.md`)
 - [x] Synthesized netlist simulated in Vivado, all testbenches in QuestaSim
-- [ ] Find and shorten the critical path for a higher clock
+- [x] Remove the false critical path of the finish sweep: ECP5 clock from 38 to 47 MHz (average of six seeds), same cycle counts (`docs/fpga.md`)
+- [ ] Repeat the Vivado build with this change
+- [ ] Shorten the budget check, now the longest path
 - [ ] Run the system on an FPGA board, results over UART, cycle counts compared with simulation
 - [ ] Measure power and energy per inference
 

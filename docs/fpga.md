@@ -9,7 +9,9 @@ the steps to repeat them are in [../hardware/fpga/README.md](../hardware/fpga/RE
   result check, LEDs and display
 - Model: 90% pruned, budget-aware, 100 test images in the RAM
 
-The design has not run on a board yet. Everything below comes from the tools.
+The design has not run on a board yet. Everything below comes from the tools. The Vivado
+numbers belong to commit 48d1f9c. The accelerator was changed after that build, see
+[A change after this build](#a-change-after-this-build).
 
 ## Timing
 
@@ -35,7 +37,26 @@ the address of the MAC stage, but the list is written with a hidden value only i
 finish sweep, where the address comes from the neuron counter. The tool does not know
 this and counts the path. The second path is the budget check itself: it takes two
 pointers from the memory, computes the cost of the column and compares it with the budget in one cycle.
-Both are the places to work on for a higher clock.
+
+### A change after this build
+
+The accumulators had one read port, shared by the MAC stage and the finish sweep. They
+now have two, so the first path in the table no longer exists. Nothing else changes: all
+testbenches pass and every cycle count is the same.
+
+The effect was measured for the ECP5, because that flow runs without Vivado. The
+co-processor was placed and routed with six different seeds (nextpnr 0.11.1):
+
+| | One read port | Two read ports |
+|---|---|---|
+| Clock, average of six seeds | 38.0 MHz | 47.0 MHz |
+| Clock, lowest and highest seed | 36.4 to 39.5 MHz | 46.0 to 47.9 MHz |
+| LUT4 | 2,265 | 2,538 |
+| Flip-flops | 709 | 715 |
+
+So the clock is 24% higher for 12% more LUTs. The single run in [synthesis.md](synthesis.md)
+uses another nextpnr version and gives 38.08 MHz before and 44.87 MHz after the change (+18%). The longest path is now the budget check.
+The Vivado build has not been repeated with this change.
 
 ## Resources
 

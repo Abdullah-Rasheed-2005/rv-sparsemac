@@ -291,18 +291,18 @@ module sparse_mlp_zs #(
 
     // ---------------- MAC stage (acc[row] += a * w) ----------------
     wire [5:0]          mrow = erow_q[5:0];
-    // One read port for the accumulators: the MAC stage uses it while a layer
-    // runs, the finish sweep afterwards (the MAC stage is empty by then).
-    wire [5:0]          acc_ra = (state == S_FIN) ? neuron[5:0] : mrow;
-    wire signed [31:0]  acc_rd = touched[acc_ra] ? acc[acc_ra] : 32'sd0;
-    wire signed [31:0]  mold = acc_rd;
+    // The accumulators have two read ports with the same content: one for the MAC stage
+    // and one for the finish sweep. The two are never used at the same time, but with a
+    // single port the timing tools see a long path from the weight memory through the
+    // finish logic. It can never be active, and it would limit the clock.
+    wire signed [31:0]  mold = touched[mrow] ? acc[mrow] : 32'sd0;
     wire signed [8:0]   a_s  = {1'b0, a1};       // unsigned activation -> positive signed
     wire signed [7:0]   w_s  = eval_q;           // signed weight
     wire signed [16:0]  prod = a_s * w_s;
 
     // ---------------- finish sweep (one neuron per cycle) ----------------
     wire [5:0]          r6     = neuron[5:0];
-    wire signed [31:0]  acc_r  = acc_rd;
+    wire signed [31:0]  acc_r  = touched[r6] ? acc[r6] : 32'sd0;
     wire signed [31:0]  bias_r = layer ? bias2[neuron[3:0]] : bias1[r6];
     wire signed [31:0]  acc_b  = acc_r + bias_r;                      // add the bias
     wire signed [31:0]  relu   = acc_b[31] ? 32'sd0 : acc_b;          // ReLU

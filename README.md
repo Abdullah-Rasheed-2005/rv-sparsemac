@@ -200,10 +200,12 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/hardware.md](docs/hardware.md) | The accelerator step by step, custom instructions, memory map, run-time budget, verification |
 | [docs/results.md](docs/results.md) | Every measured number (written by `make report`) |
 | [docs/budget_study.md](docs/budget_study.md) | Seeds, fixed-worst-case alternatives and the timing leak |
+| [docs/order_study.md](docs/order_study.md) | What the input order and counting in cycles bring, at the same worst case |
 | [docs/budget_pareto.md](docs/budget_pareto.md) | Pruning and the budget together; how the hardware model was chosen |
 | [docs/fashion_pareto.md](docs/fashion_pareto.md) | The same study on Fashion-MNIST |
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
 | [docs/fpga.md](docs/fpga.md) | Vivado and QuestaSim results: timing, critical path, resources, power estimate |
+| [docs/related_work.md](docs/related_work.md) | Earlier papers, and what this project adds to them |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
 | [hardware/fpga/README.md](hardware/fpga/README.md) | Nexys A7-100T build with Vivado, waveforms with QuestaSim |

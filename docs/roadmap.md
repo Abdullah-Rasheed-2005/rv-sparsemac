@@ -55,7 +55,7 @@
 
 ## Phase 6 - Write-up
 
-- [ ] Plots of cycles and accuracy against sparsity and budget
+- [x] Plots of cycles and accuracy against sparsity and budget (`software/plot_results.py`)
 - [x] Fair baseline: the dense model with the same number of epochs (`docs/dense_baseline.md`)
 - [x] Comparison with related work (`docs/related_work.md`)
 - [x] Input order and kind of limit compared at the same worst case (`docs/order_study.md`)

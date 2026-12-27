@@ -86,6 +86,10 @@ fine-tuning ([order_study.md](order_study.md)):
 | cycles | brightest first, sorted per image | 94.85% |
 | cycles | most useful first, one fixed order (this project) | 95.37% |
 
+![Accuracy of three input orders with a pixel limit and with a cycle limit](images/order_limit.png)
+
+*Mean of three seeds, all models fine-tuned with their own cut.*
+
 Two things follow. Counting cycles instead of pixels helps with every order. And with
 a cycle limit the fixed order does as well as sorting every image: it is 0.5 points
 better at 1,000 cycles and within 0.11 points at the three larger budgets, without

@@ -47,6 +47,11 @@ model.
 | Artix-7, whole co-processor (Vivado, placed and routed) | 1,160 LUT, 561 FF, 7 block RAM, no DSP |
 | Artix-7, complete system on the Nexys A7-100T | 50 MHz met, 4.18 ns slack |
 
+![Accelerator cycles per image without a budget, with the budget and in constant time](docs/images/run_time.png)
+
+*90% pruned, budget-aware model, RTL simulation. Without a budget an image with every
+pixel at 255 takes 5,898 cycles, 4.5 times as long as the average test image.*
+
 The speed-up is quoted against a CPU that also skips zeros. The much larger
 figure against a dense CPU loop is in docs/results.md, but it is not a fair
 comparison.
@@ -202,7 +207,13 @@ is pipeline start-up and the two finish sweeps.
 | **90% pruned, budget 1,000** | **96.81%** | **857** | **1,000** |
 | Pruning alone until the worst case is 1,000 (605 weights left) | 87.70% | - | 1,000 |
 
-The last row is the obvious alternative: prune until even the worst image is
+![Test accuracy against the guaranteed worst case for four pruning levels](docs/images/budget_accuracy.png)
+
+*One line per pruning level, one training seed each. The open markers are the same
+models without a budget. Budgets of 400 cycles are in
+[docs/budget_pareto.md](docs/budget_pareto.md).*
+
+In the table above, the last row is the obvious alternative: prune until even the worst image is
 fast enough. In the same experiment a budget with the same worst case keeps
 95.37% against 87.70% (docs/budget_study.md, section B). Why the budget works and what it
 does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
@@ -222,6 +233,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/synthesis.md](docs/synthesis.md) | ECP5 resources and clock frequency (written by `make synth`) |
 | [docs/fpga.md](docs/fpga.md) | Vivado and QuestaSim results: timing, critical path, resources, power estimate |
 | [docs/related_work.md](docs/related_work.md) | Earlier papers, and what this project adds to them |
+| [docs/images/](docs/images) | Figures, drawn by `software/plot_results.py` from the tables in docs/ |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
 | [hardware/fpga/README.md](hardware/fpga/README.md) | Nexys A7-100T build with Vivado, waveforms with QuestaSim |

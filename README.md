@@ -234,6 +234,7 @@ does not cover is explained in [docs/hardware.md](docs/hardware.md), section 6.
 | [docs/fpga.md](docs/fpga.md) | Vivado and QuestaSim results: timing, critical path, resources, power estimate |
 | [docs/related_work.md](docs/related_work.md) | Earlier papers, and what this project adds to them |
 | [docs/images/](docs/images) | Figures, drawn by `software/plot_results.py` from the tables in docs/ |
+| [paper/](paper) | Draft of a paper in the IEEE format |
 | [docs/roadmap.md](docs/roadmap.md) | What is done and what is next |
 | [hardware/README.md](hardware/README.md) | Index of the RTL, testbenches and memory files |
 | [hardware/fpga/README.md](hardware/fpga/README.md) | Nexys A7-100T build with Vivado, waveforms with QuestaSim |
@@ -257,6 +258,7 @@ rv-sparsemac/
 |   `-- third_party/      PicoRV32 (git submodule)
 |-- firmware/             C program and custom-instruction header for PicoRV32
 |-- scripts/              write the measured numbers into docs/
+|-- paper/                draft of a paper (LaTeX and PDF)
 `-- .github/workflows/    continuous integration (make test, make synth)
 ```
 

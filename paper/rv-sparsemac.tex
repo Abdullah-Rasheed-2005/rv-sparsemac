@@ -1,0 +1,381 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\graphicspath{{figures/}}
+\newcommand{\insn}[1]{\texttt{#1}}
+
+\begin{document}
+
+\title{A Cycle Budget and a Constant-Time Mode for a\\ Zero-Skipping Neural-Network Co-Processor}
+
+\author{\IEEEauthorblockN{Abdullah Rasheed Butt}
+\IEEEauthorblockA{Department of Electrical Engineering\\
+University of Engineering and Technology, Lahore, Pakistan}}
+
+\maketitle
+
+\begin{abstract}
+Accelerators that skip zero weights and zero activations are fast on average, but
+their run time depends on the input. The worst case is then several times slower
+than the average case, and the run time reveals something about the data. This paper
+adds two small mechanisms to a zero-skipping co-processor for a RISC-V core. A
+hardware budget limits the clock cycles that the first layer may spend on each input.
+The inputs are visited in one fixed order, most useful first, and the pruned network is
+fine-tuned for being cut at the budget. A constant-time mode then pads every run to
+the same length. On a 90\% pruned MNIST network, an image with all pixels set
+takes 5,898 cycles without a budget and 1,356 cycles with it, and every
+image takes 1,801 cycles in constant-time mode. Against a model with the same
+training effort and no budget, this costs 0.29 points of accuracy. At the same guaranteed worst
+case, counting cycles is clearly better than counting inputs. Both mechanisms
+add 130 LUTs and 18 flip-flops on a Lattice ECP5. The results come
+from RTL simulation and FPGA tools. The design has not run on a board yet.
+\end{abstract}
+
+\begin{IEEEkeywords}
+sparse neural networks, hardware accelerators, RISC-V, worst-case execution time,
+timing side channels
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Most weights of a pruned neural network are zero, and so are many of its activations.
+Skipping both kinds of zeros saves most of the work. In a small network with 80\% of
+the first-layer weights pruned, an average MNIST image needs 50,816 multiply-accumulate operations (MACs) without
+skipping and 2,077 with it.
+
+The price is a run time that depends on the input. This has three consequences.
+First, a real-time system has to plan for the slowest input and not for the average
+one, so much of the gain is lost. Second, somebody who can choose the input can
+slow the accelerator down on purpose \cite{shumailov2021sponge,krithivasan2020sparsity}.
+Third, the run time leaks information about the input or the
+result \cite{maji2024sparseleakynets,asher2026featurebleed}.
+
+This paper describes RV-SparseMAC, a small co-processor for the PicoRV32 core
+\cite{picorv32} that keeps the advantage of zero skipping and removes these problems
+for its own run time. The contributions are:
+\begin{itemize}
+\item a budget in \emph{clock cycles}, checked in hardware for every single input, on an
+engine that skips zero weights and zero activations;
+\item a comparison of this budget with other rules that guarantee the same worst case,
+including rules used by two earlier designs;
+\item a constant-time mode on top of the budget, so that the padding goes up to
+the budget and not up to the slowest possible input;
+\item open RTL, firmware, training scripts and tests \cite{rvsparsemac}, in which the
+hardware matches an integer software model bit for bit.
+\end{itemize}
+
+None of the single ideas is new, as Section~\ref{sec:related} explains. We did not find an
+earlier design that combines them.
+
+\section{Related Work}\label{sec:related}
+
+\textbf{Zero skipping.} EIE \cite{han2016eie} stores a pruned fully connected layer by
+column and skips zero activations. SCNN \cite{parashar2017scnn} uses both kinds of
+sparsity for convolutions. Our engine follows the same principle with a single MAC
+unit. For RISC-V, Sabih et al. \cite{sabih2024riscv} add functional units that skip zero
+weights, but not zero activations. Other work also attaches a neural-network
+accelerator to PicoRV32 through its co-processor interface \cite{huynh2026ecg}.
+
+\textbf{Fixed amount of work.} SparsePixels \cite{tsoi2026sparsepixels} keeps at most a
+fixed number of nonzero pixels in raster order. Its latency on an FPGA does not
+depend on the image. PeakEngine \cite{jelcicova2024peakengine} is an ASIC
+design for hearing instruments. In each time step it processes the $K$ inputs and hidden values that
+changed most, which a heap finds at run time \cite{jelcicova2023minheap}. Because $K$
+is constant, so is the execution time. Both limit the \emph{number} of
+values. This fits a layer in which every value costs the same. After weight
+pruning, the cost differs from input to input, and a limit in cycles can use this.
+
+\textbf{Budgets and ordering.} Incomplete dot products \cite{mcdanel2017idp} train a network
+whose channels are ordered by importance, so that the last ones can be left out. Our
+input order and fine-tuning use the same principle. CLAMP
+\cite{neth2025clamp} takes a MAC budget and learns thresholds for a microcontroller, but
+its budget holds on average and not for each inference.
+
+\textbf{Timing leaks.} Leaky Nets \cite{maji2021leakynets} recovers weights and inputs from
+the timing of networks on microcontrollers. SparseLeakyNets
+\cite{maji2024sparseleakynets} predicts the output class of sparsity-aware networks from timing.
+FeatureBleed \cite{asher2026featurebleed} shows leaks through zero skipping on
+commercial CPUs and a GPU, and proposes to delay each answer to the worst-case
+time. Our constant-time mode is the same defence in hardware, but the budget
+lowers the worst case first.
+
+\section{The Co-Processor}\label{sec:hw}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{system.pdf}
+\caption{The co-processor. The same path is used twice, first for the pixels and then
+for the nonzero hidden values. The budget check (blue) stops the reading of
+further inputs in the first layer.}
+\label{fig:system}
+\end{figure}
+
+The network has 784 inputs, 64 hidden neurons with ReLU, and 10 outputs. Weights are
+8-bit signed integers, activations are unsigned, and sums have 32 bits. The hidden
+sums are scaled by a right shift and saturated at 127.
+
+Fig.~\ref{fig:system} shows the design. Nonzero inputs are kept in a list while they
+arrive. For each entry of the list, the engine reads the nonzero weights of that
+column and adds the products to the accumulators of the affected neurons. Both loops
+therefore contain only nonzero values. The engine finishes one MAC per cycle.
+A front end prepares the next column while the current one is processed. It needs
+three cycles, so a column with $n_j$ nonzero weights costs
+\begin{equation}
+c_j=\max(n_j,3)\ \text{cycles.}\label{eq:cost}
+\end{equation}
+After each layer, a sweep over the neurons adds the biases and applies the activation
+or finds the largest output.
+
+The co-processor is controlled by six custom instructions. The most
+important ones are \insn{SMAC.CFG}, which sets the budget and the constant-time mode,
+and \insn{SMAC.RUNM}, which reads an image from memory, runs the network and returns the
+predicted class. During \insn{SMAC.RUNM} the co-processor is a second bus master.
+Fetching and ordering the pixels takes 1,180 cycles for every image.
+
+\section{Bounded Run Time}\label{sec:budget}
+
+\subsection{The Rule}
+
+Let $\pi$ be a fixed order of the inputs and $x$ an image. With a budget $B$, the first layer
+processes the nonzero inputs in the order $\pi$ as long as
+\begin{equation}
+\sum_{k\le K,\;x_{\pi(k)}\ne 0} c_{\pi(k)}\le B .
+\label{eq:rule}
+\end{equation}
+The first column that does not fit ends the layer, and the remaining inputs are
+dropped. The check is made before a column starts, in the cycle in which its pointers
+arrive. Hence the first layer never spends more than $B$ cycles on
+columns. The budget is a register, so software can change it or switch it off.
+
+The second layer and the two sweeps always run completely. They have a fixed upper limit:
+the second layer has at most 640 weights in 64 columns, and the sweeps take 74 cycles. A
+margin of $P=800$ cycles covers them and the start-up of the pipeline. The whole run is therefore
+bounded by $B+P$ cycles.
+
+\subsection{Input Order and Fine-Tuning}
+
+The inputs at the end of the order are the first to be lost, so the order should start with the
+most useful ones. We rank each input by the mean absolute value of its nonzero weights,
+\begin{equation}
+s_j=\frac{1}{\max(n_j,1)}\sum_i |w_{ij}| ,
+\end{equation}
+which measures the possible contribution per MAC. The order is computed once, before
+the network is used, and stored in a table. No sorting is needed at run time.
+
+The pruned network is then fine-tuned with the cut in place. Each training
+image gets a random budget, and 30\% of the images are not cut. The network learns to
+decide from the first inputs. The pruning mask does not change.
+
+\subsection{Constant Time}
+
+In constant-time mode, the signal that ends a run is given exactly $B+P+1$ cycles after
+the start. For $B=1000$ this is 1,801 cycles for every image. Since the
+time for loading does not depend on the pixels either, the complete instruction takes
+the same time for every image.
+
+\section{Experimental Setup}
+
+\textbf{Models.} All MNIST \cite{lecun1998mnist} models start from the same dense network, trained
+for 5 epochs. They are fine-tuned with Adam (learning rate
+$5\cdot10^{-4}$, batches of 128). Accuracy is measured on the 10,000 test images with the
+integer arithmetic of the hardware. For Fashion-MNIST
+\cite{xiao2017fashion}, a network of the same size is trained from the start.
+Unless stated otherwise, the budget model is 90\% pruned in the first layer and has
+$B=1000$.
+
+\textbf{Hardware.} Cycle counts come from RTL simulation of 100 test images. The outputs are
+compared bit for bit with the software model. The same tests also cover an
+all-zero image, an image with all pixels at 255, and random images of different density.
+The synthesized ECP5 netlist passes a shorter version of the budget test with the same cycle
+counts.
+
+\section{Results}
+
+\subsection{Cost in Accuracy}
+
+\begin{table}[t]
+\caption{Accuracy After Equal Training (Mean of Three Seeds)}
+\label{tab:accuracy}
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & Accuracy & Range \\
+\midrule
+Dense & 97.48\% & 97.38--97.54 \\
+80\% pruned & 97.21\% & 97.19--97.25 \\
+90\% pruned & 97.03\% & 97.02--97.04 \\
+90\% pruned, budget-aware, no budget & 96.85\% & 96.83--96.87 \\
+90\% pruned, budget-aware, $B=1000$ & 96.74\% & 96.70--96.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:accuracy} compares models that all received 21 further epochs. Pruning to 90\%
+costs 0.45 points. The budget costs another 0.29 points, of which 0.18 come from the
+budget-aware training and 0.11 from the cut itself.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{budget.pdf}
+\caption{Accuracy against the guaranteed worst case of the first layer, one seed per
+pruning level. Open markers show the same models without a budget.}
+\label{fig:budget}
+\end{figure}
+
+Fig.~\ref{fig:budget} shows how pruning and the budget work together. Without a
+budget, the worst case is given by the number of remaining weights. For the 90\% pruned model it is
+5,483 cycles, and a budget of 1,000 cycles lowers it by a factor of 5.5. The curve
+is almost flat above this point. With a tight budget, more pruning is better, because
+more inputs fit into the same number of cycles.
+
+\subsection{Other Rules With the Same Worst Case}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{order.pdf}
+\caption{Accuracy when all rules guarantee the same worst case. Every model is 80\% pruned and
+fine-tuned with its own rule. Mean of three seeds, which differ by at most
+0.46 points.}
+\label{fig:order}
+\end{figure}
+
+We compare the budget with a limit on the number of nonzero pixels. To hold for every image,
+such a limit has to assume the most expensive columns. For a worst case of
+1,000 cycles it allows only 30 pixels. We combine both limits with three orders:
+raster order as in SparsePixels, brightest pixels first as a simple stand-in for the
+selection by magnitude in PeakEngine, and our fixed order. All rules are applied to our
+network. The figures say nothing about the two designs on their own networks.
+
+Fig.~\ref{fig:order} shows the result. At 1,000 cycles, a pixel limit reaches 61.67\% in raster
+order, 80.88\% with the brightest pixels first and 87.24\% with our order. A cycle limit
+reaches 84.83\%, 94.85\% and 95.37\%. Counting cycles is better for every order. With a
+cycle limit, the fixed order is as good as selecting the brightest pixels of every image:
+it is 0.52 points better at 1,000 cycles and at most 0.11 points worse at the larger
+budgets. It needs no sorting hardware.
+
+Two simpler ways to guarantee the same worst case are weaker. Pruning the network until
+even the worst image needs only 1,000 cycles leaves 605 weights and 87.70\% accuracy.
+Keeping a fixed subset of the pixels gives 69.55\%.
+
+\subsection{Run Time}
+
+\begin{table}[t]
+\caption{Accelerator Cycles per Image (RTL Simulation)}
+\label{tab:cycles}
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & No budget & Budget & Budget, \\
+ & & & const. time \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{MNIST, $B=1000$}} \\
+Average of 100 images & 1,319 & 1,274 & 1,801 \\
+Slowest of 100 images & 2,041 & 1,532 & 1,801 \\
+All pixels at 255 & 5,898 & 1,356 & 1,801 \\
+Accuracy & 96.85\% & 96.81\% & 96.81\% \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Fashion-MNIST, $B=1850$}} \\
+Average of 100 images & 2,273 & 1,982 & 2,651 \\
+Slowest of 100 images & 4,033 & 2,370 & 2,651 \\
+All pixels at 255 & 6,116 & 2,250 & 2,651 \\
+Accuracy & 86.27\% & 86.02\% & 86.02\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:cycles} lists the cycle counts of the models that were simulated in hardware. On MNIST the budget
+reduces the time for the all-255 image by a factor of 4.3. The average hardly changes,
+since most images need less than the budget. All runs stay below the bound of
+$B+P=1800$ cycles.
+
+In constant-time mode every tested image takes 1,801 cycles. This is 41\% more than the average with the
+budget alone. Padding without a budget would have to cover at least the 5,898 cycles
+of the all-255 image, which is 3.3 times as long. Fashion-MNIST uses the same hardware with other
+weights. About half of its pixels are nonzero, so the budget cuts more images and costs more
+accuracy.
+
+\subsection{Timing Leak}
+
+As a simple test of the leak, we guess the digit from the cycle count of the first layer and nothing
+else. The guess is learned from 10,000 training images on an 80\% pruned model.
+Without a budget, 22.8\% of the test digits are guessed correctly. A budget of 1,000 cycles
+lowers this to 12.7\%. In constant-time mode the count carries no information. Always
+naming the most frequent digit gives 11.3\%. This is a weak attack with a single
+number per image. Stronger attacks are known \cite{maji2024sparseleakynets}.
+
+\subsection{Complete System}
+
+The network was also run with PicoRV32 as the host. For the 80\% pruned model,
+the same algorithm in C on the core needs 163,694 cycles per image. With the
+co-processor and \insn{SMAC.RUNM}, the complete loop takes 3,592 cycles, which is 45.6 times
+faster. The core has a memory with one wait state. With the budget model in constant-time
+mode, the loop takes 3,233 cycles for each of the 100 images. The loader
+alone needs 1,180 of them, about as much as the average computation.
+
+\subsection{FPGA Implementation}
+
+\begin{table}[t]
+\caption{FPGA Resources}
+\label{tab:fpga}
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & LUT & FF & Block RAM & DSP \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Lattice ECP5, after synthesis}} \\
+Accelerator without budget & 1,430 & 386 & 19 & 1 \\
+Accelerator with budget & 1,560 & 404 & 19 & 1 \\
+Complete co-processor & 2,538 & 715 & 21 & 1 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{AMD Artix-7, placed and routed}$^{*}$} \\
+Complete co-processor & 1,160 & 561 & 7 & 0 \\
+System with PicoRV32 and RAM & 2,541 & 1,388 & 105 & 4 \\
+\bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\footnotesize $^{*}$Built before the last change of the RTL, which gives the
+accumulators a second read port. Block RAMs have 18 Kbit on the ECP5 and 36 Kbit on the Artix-7.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:fpga} shows the resources. The budget and the constant-time mode add 130 LUTs and 18
+flip-flops to the accelerator and no memory. On the ECP5, the co-processor reaches about 45~MHz after
+place and route (Yosys and nextpnr, one run). On the Artix-7 XC7A100T, the complete system
+meets its timing at 50~MHz with 4.18~ns of slack. At this clock, 1,801 cycles take
+36~$\mu$s, without the loading of the image. The Artix-7 build has not been repeated since the last change of the
+RTL.
+
+\section{Limitations}
+
+The design has not run on a board, and energy has not been measured. There is one small network with two
+image datasets, and we do not show that the method works for larger networks or
+convolutions. The budget covers only the first layer, which holds 98.7\% of the
+weights. In a deeper network, each large layer would need its own budget.
+
+The model and the budget were selected by looking at the test accuracy of a few
+configurations, so the reported accuracy is slightly optimistic. The runs in
+Table~\ref{tab:accuracy} repeat the selected configuration with three seeds.
+
+The constant-time mode fixes only the end of a run. The outputs become valid inside the
+co-processor at a time that depends on the data, and power and
+electromagnetic side channels are not addressed.
+
+\section{Conclusion}
+
+A zero-skipping accelerator can have a guaranteed run time without giving up its speed. The
+hardware for it is small: a counter, a comparison and a padding state. For a pruned
+network the limit should count cycles and not inputs, because the inputs have different costs. A
+fixed order that is computed once then does as well as selecting the brightest pixels
+of every image. The next steps are measurements on a board and tests with larger networks.
+
+\section*{Acknowledgment}
+
+Claude, an AI assistant by Anthropic, was used to write and review code, to run the
+software studies and to draft this text. The author is responsible for the content.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -59,4 +59,5 @@
 - [x] Fair baseline: the dense model with the same number of epochs (`docs/dense_baseline.md`)
 - [x] Comparison with related work (`docs/related_work.md`)
 - [x] Input order and kind of limit compared at the same worst case (`docs/order_study.md`)
-- [ ] Final write-up
+- [x] First draft of a paper (`paper/`)
+- [ ] Final write-up with the results from the board

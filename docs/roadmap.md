@@ -48,8 +48,8 @@
 - [x] Synthesis, implementation and timing with Vivado: 50 MHz met (`docs/fpga.md`)
 - [x] Synthesized netlist simulated in Vivado, all testbenches in QuestaSim
 - [x] Remove the false critical path of the finish sweep: ECP5 clock from 38 to 47 MHz (average of six seeds), same cycle counts (`docs/fpga.md`)
-- [ ] Repeat the Vivado build with this change
-- [ ] Shorten the budget check, now the longest path
+- [x] Repeat the Vivado build with this change: slack at 50 MHz from 4.18 to 5.66 ns
+- [ ] Shorten the longest paths: the finish sweep on the Artix-7, the budget check on the ECP5
 - [ ] Run the system on an FPGA board, results over UART, cycle counts compared with simulation
 - [ ] Measure power and energy per inference
 

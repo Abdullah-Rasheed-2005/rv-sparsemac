@@ -6,9 +6,21 @@
 #     set sim_mode impl  ; source hardware/fpga/vivado/sim.tcl         placed and routed netlist, 1 image
 #     set sim_mode timing; source hardware/fpga/vivado/sim.tcl         the same with real delays, 1 image
 #
+# Without the window, for example from the Windows command prompt (no waveforms):
+#     vivado -mode batch -notrace -source hardware/fpga/vivado/sim.tcl -tclargs synth
+#
 # The Tcl Console must show a line that starts with PASS. The netlist runs are slow
 # (many minutes): the serial port has its real speed there.
 
+# In batch mode there is no open project and no waveform window.
+set gui [expr {![info exists rdi::mode] || $rdi::mode eq "gui"}]
+if {!$gui} {
+    if {$argc > 0} { set sim_mode [lindex $argv 0] }
+    if {[catch {current_project}]} {
+        set repo [file normalize [file join [file dirname [file normalize [info script]]] .. .. ..]]
+        open_project $repo/build/nexys_a7/nexys_a7.xpr
+    }
+}
 if {![info exists sim_mode]} { set sim_mode rtl }
 if {[catch {current_project} name] || $name ne "nexys_a7"} {
     error "Open the project first: build/nexys_a7/nexys_a7.xpr (made by build.tcl)"
@@ -37,7 +49,7 @@ switch -- $sim_mode {
 }
 
 # The pins are shown automatically. Inside signals exist with these names only in the RTL.
-if {$sim_mode eq "rtl"} {
+if {$gui && $sim_mode eq "rtl"} {
     set soc /tb_nexys_a7/dut/soc
     foreach {title signals} [list \
         "clock and reset"         "/tb_nexys_a7/dut/clk /tb_nexys_a7/dut/rst" \

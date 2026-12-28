@@ -36,6 +36,7 @@ are confirmed by real hardware.
 | `mem/` | RAM content, weights and golden values (made by `make fpga-mem`) |
 | `vivado/build.tcl` | project, synthesis, implementation, reports, bitstream |
 | `vivado/sim.tcl` | waveforms in Vivado: RTL, netlist, netlist with delays |
+| `run_windows.bat` | the Vivado build and all simulations from the command prompt |
 | `questa/run_all.do` | all testbenches in QuestaSim |
 | `questa/waves_board.do`, `questa/waves_budget.do` | waveforms in QuestaSim |
 
@@ -95,6 +96,19 @@ source hardware/fpga/vivado/sim.tcl
 ```
 
 Modes: `rtl` (default), `synth`, `impl`, and `timing` (with real delays).
+
+### Everything from the command prompt
+
+Sections 2 and 3 can also run without opening a window (no waveforms). Close Vivado and
+QuestaSim first, then in `cmd`:
+
+```bat
+cd /d C:\fpga\rv-sparsemac
+hardware\fpga\run_windows.bat
+```
+
+It prints a list of results at the end and packs all logs and reports into
+`build\vivado_results.zip`. One step alone: add `build`, `rtl`, `questa` or `netlist`.
 
 ## 4. On the board
 

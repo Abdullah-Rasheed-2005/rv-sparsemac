@@ -44,8 +44,8 @@ model.
 | ECP5 resources, whole co-processor | 2,538 LUT4, 715 FF, 21 block RAM, 1 multiplier |
 | Cost of the budget and constant-time logic | +130 LUT4, +18 FF, no memory |
 | ECP5 clock frequency after place and route (one nextpnr run) | 45 MHz |
-| Artix-7, whole co-processor (Vivado, placed and routed) | 1,160 LUT, 561 FF, 7 block RAM, no DSP |
-| Artix-7, complete system on the Nexys A7-100T | 50 MHz met, 4.18 ns slack |
+| Artix-7, whole co-processor (Vivado, placed and routed) | 1,154 LUT, 561 FF, 7 block RAM, no DSP |
+| Artix-7, complete system on the Nexys A7-100T | 50 MHz met, 5.66 ns slack |
 
 ![Accelerator cycles per image without a budget, with the budget and in constant time](docs/images/run_time.png)
 

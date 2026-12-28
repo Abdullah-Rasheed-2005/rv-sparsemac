@@ -331,21 +331,19 @@ Accelerator without budget & 1,430 & 386 & 19 & 1 \\
 Accelerator with budget & 1,560 & 404 & 19 & 1 \\
 Complete co-processor & 2,538 & 715 & 21 & 1 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{AMD Artix-7, placed and routed}$^{*}$} \\
-Complete co-processor & 1,160 & 561 & 7 & 0 \\
-System with PicoRV32 and RAM & 2,541 & 1,388 & 105 & 4 \\
+\multicolumn{5}{@{}l}{\emph{AMD Artix-7, placed and routed}} \\
+Complete co-processor & 1,154 & 561 & 7 & 0 \\
+System with PicoRV32 and RAM & 2,529 & 1,388 & 105 & 4 \\
 \bottomrule
-\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\footnotesize $^{*}$Built before the last change of the RTL, which gives the
-accumulators a second read port. Block RAMs have 18 Kbit on the ECP5 and 36 Kbit on the Artix-7.}
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\footnotesize Block RAMs have 18 Kbit on the ECP5 and 36 Kbit on the Artix-7.}
 \end{tabular}
 \end{table}
 
 Table~\ref{tab:fpga} shows the resources. The budget and the constant-time mode add 130 LUTs and 18
 flip-flops to the accelerator and no memory. On the ECP5, the co-processor reaches about 45~MHz after
 place and route (Yosys and nextpnr, one run). On the Artix-7 XC7A100T, the complete system
-meets its timing at 50~MHz with 4.18~ns of slack. At this clock, 1,801 cycles take
-36~$\mu$s, without the loading of the image. The Artix-7 build has not been repeated since the last change of the
-RTL.
+meets its timing at 50~MHz with 5.66~ns of slack. At this clock, 1,801 cycles take
+36~$\mu$s, without the loading of the image.
 
 \section{Limitations}
 
